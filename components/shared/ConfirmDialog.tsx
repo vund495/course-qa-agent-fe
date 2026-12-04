@@ -29,8 +29,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [busy, setBusy] = React.useState(false);
 
-  if (!isOpen) return null;
-
   const handleConfirm = async () => {
     try {
       setBusy(true);

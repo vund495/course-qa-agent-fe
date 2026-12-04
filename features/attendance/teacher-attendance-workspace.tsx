@@ -17,8 +17,7 @@ import { PageContainer } from "@/components/shared/PageShell";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { Spinner } from "@/components/ui/spinner";
-import { SkeletonLine } from "@/components/shared/page-skeleton";
+import { AttendanceContentSkeleton, AttendanceSheetSkeleton } from "@/features/attendance/attendance-page-skeleton";
 import {
   attendanceApi,
   type ClassSession,
@@ -243,48 +242,7 @@ export function TeacherAttendanceWorkspace({
 
       {/* Sessions and Attendance Content Area */}
       {loading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6" data-testid="attendance-loading-skeleton">
-          {/* Left Column: 3 Session Cards Skeleton */}
-          <div className="flex flex-col gap-2 lg:col-span-1">
-            <SkeletonLine className="h-3.5 w-24 mb-1" />
-            <div className="flex flex-col gap-2">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex flex-col gap-2 rounded-lg border border-[#E5E5E5] bg-white p-3 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <SkeletonLine className="h-4 w-24" />
-                    <SkeletonLine className="h-3.5 w-14 rounded-full" />
-                  </div>
-                  <SkeletonLine className="h-3 w-32" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right Column: Attendance Sheet Table Skeleton */}
-          <div className="flex flex-col gap-4 lg:col-span-3">
-            <div className="rounded-lg border border-[#E5E5E5] bg-white p-4 shadow-xs">
-              <div className="flex items-center justify-between border-b border-[#F0F0F0] pb-3 mb-4">
-                <SkeletonLine className="h-4 w-48" />
-                <div className="flex items-center gap-2">
-                  <SkeletonLine className="h-4 w-16" />
-                  <SkeletonLine className="h-4 w-16" />
-                </div>
-              </div>
-              <div className="flex flex-col gap-3">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex items-center justify-between py-2 border-b border-[#F7F7F7]">
-                    <div className="flex items-center gap-3">
-                      <SkeletonLine className="h-3.5 w-6" />
-                      <SkeletonLine className="h-3.5 w-20" />
-                      <SkeletonLine className="h-3.5 w-32" />
-                    </div>
-                    <SkeletonLine className="h-6 w-48 rounded-md" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+        <AttendanceContentSkeleton />
       ) : error ? (
         <div
           className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-8 text-center"
@@ -380,13 +338,7 @@ export function TeacherAttendanceWorkspace({
           {/* Right Column: Attendance Sheet */}
           <div className="flex flex-col gap-4 lg:col-span-3">
             {loadingSheet ? (
-              <div
-                className="flex items-center justify-center p-12 text-[#5A5A5A] gap-2 rounded-lg border border-[#E5E5E5] bg-white"
-                data-testid="attendance-sheet-loading"
-              >
-                <Spinner className="size-4" />
-                <span className="text-xs">Loading attendance sheet...</span>
-              </div>
+              <AttendanceSheetSkeleton />
             ) : sheetError ? (
               <Alert variant="destructive" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -416,10 +368,7 @@ export function TeacherAttendanceWorkspace({
                 }}
               />
             ) : selectedSession ? (
-              <div className="flex items-center justify-center p-12 text-[#5A5A5A] gap-2 rounded-lg border border-[#E5E5E5] bg-white">
-                <Spinner className="size-4" />
-                <span className="text-xs">Loading attendance sheet...</span>
-              </div>
+              <AttendanceSheetSkeleton />
             ) : (
               <div className="rounded-lg border border-dashed border-[#DADADA] bg-[#FAFAFA] p-8 text-center text-xs text-[#5A5A5A]">
                 Select a session to view attendance sheet.

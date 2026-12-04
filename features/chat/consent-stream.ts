@@ -32,6 +32,65 @@ export function createWebConsentBubble(id: string): WebConsentBubble {
   };
 }
 
+/**
+ * The no-evidence answer that belongs to a pending web consent offer.
+ * ChatWindow renders that notice inside the consent card instead of as a
+ * second message card.
+ *
+ * The offer's `assistantMessageId` identifies the exact answer to fold, so a
+ * later unrelated answer can never be hidden in its place. Both offer scopes
+ * are paired: `full` asks for the whole question after no evidence was found,
+ * while `missing` asks only for the parts the materials do not cover. A
+ * grounded partial answer must stay in the transcript, so only a notice without
+ * citations is folded into the card. `excludedIds` keeps the live web bubble
+ * (created when the user accepts, while the offer is still pending) out of the
+ * pairing.
+ *
+ * Legacy offers without an id fall back to the trailing answer only; that
+ * lookup stops at the first non-excluded message, so it cannot cross a later
+ * user/assistant turn.
+ */
+export function noEvidenceConsentMessage<T extends {
+  id: string;
+  role: 'user' | 'ai';
+  isError?: boolean;
+  citations?: readonly unknown[];
+  backendMessageId?: string;
+}>(
+  messages: T[],
+  pending: {
+    scopeKind: 'missing' | 'full';
+    assistantMessageId?: string | null;
+  } | null,
+  excludedIds: ReadonlyArray<string | null | undefined> = [],
+): T | null {
+  if (!pending || messages.length === 0) return null;
+
+  const isEligible = (candidate: T): boolean =>
+    candidate.role === 'ai' &&
+    !candidate.isError &&
+    !(candidate.citations && candidate.citations.length > 0) &&
+    !excludedIds.includes(candidate.id);
+
+  const targetId = pending.assistantMessageId ?? null;
+  if (targetId) {
+    const target = messages.find(
+      (message) =>
+        message.backendMessageId === targetId || message.id === targetId,
+    );
+    return target && isEligible(target) ? target : null;
+  }
+
+  // Legacy fallback: only the trailing answer may pair, and the lookup stops at
+  // the first non-excluded message so it cannot cross a later turn.
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const candidate = messages[index];
+    if (excludedIds.includes(candidate.id)) continue;
+    return isEligible(candidate) ? candidate : null;
+  }
+  return null;
+}
+
 /** Apply one consent SSE event to the in-flight web answer bubble. */
 export function applyWebConsentEvent(
   bubble: WebConsentBubble,

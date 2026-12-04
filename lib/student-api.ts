@@ -1,5 +1,6 @@
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
 import { cacheClassDetail, cacheClasses } from "@/lib/class-cache";
+import { handleSessionExpired } from "@/lib/session-expired";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -100,12 +101,21 @@ export type ClassDocument = {
   created_at: string;
 };
 
+export type UnitSkill = {
+  skill_id: string;
+  skill_name: string;
+  level: string;
+  level_index?: number;
+  is_starred?: boolean;
+};
+
 export type SyllabusUnit = {
   id: string;
   unit_number: number;
   unit_title: string;
   description: string | null;
   content: string;
+  skills?: UnitSkill[];
 };
 
 export type ClassSyllabusRoadmap = {
@@ -148,7 +158,10 @@ async function studentFetch<T>(path: string, init?: RequestInit): Promise<T> {
       `Cannot reach backend at ${API_URL} — check "docker compose up -d --build" and the backend logs (migrations run on start), then Retry.`,
     );
   }
-  if (res.status === 401) throw new Error("Session expired — please log in again.");
+  if (res.status === 401) {
+    handleSessionExpired();
+    throw new Error("Your session expired. Redirecting to sign in…");
+  }
   if (res.status === 403) throw new Error("You are not a member of this class.");
   if (res.status === 404) throw new Error("Class not found.");
   if (!res.ok) {

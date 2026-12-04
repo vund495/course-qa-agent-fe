@@ -13,7 +13,9 @@ vi.mock('sonner', () => ({
 }));
 
 vi.mock('@/components/ui/dialog', () => {
-  const Container = ({ children }: { children: ReactNode }) => <div>{children}</div>;
+  const Container = ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+    <div {...props}>{children}</div>
+  );
   return {
     Dialog: ({ children, open }: { children: ReactNode; open: boolean }) =>
       open ? <div role="dialog">{children}</div> : null,
@@ -149,6 +151,35 @@ describe('Ask Teacher Markdown preview', () => {
     expect(host.textContent).toContain('#include');
     expect(host.textContent).not.toContain('```');
     expect(host.querySelector('pre code')).not.toBeNull();
+  });
+
+  it('keeps the form footer outside the one vertical scroll region', async () => {
+    const longQuestion = `Original question ${'https://example.com/very-long-segment-'.repeat(20)}`;
+    await act(async () => {
+      root.render(
+        <AskTeacherButton
+          classId="class-1"
+          question={longQuestion}
+          feedbackContext={{ messageId: 'message-1', answer: CPP_ANSWER, citations: [] }}
+        />,
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      button('Ask my teacher').click();
+      await Promise.resolve();
+    });
+
+    const scroll = host.querySelector('[data-testid="ticket-form-scroll"]');
+    const footer = host.querySelector('[data-testid="ticket-form-footer"]');
+    expect(scroll).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(scroll?.contains(footer ?? null)).toBe(false);
+    expect(scroll?.textContent).toContain('#include');
+    expect(scroll?.textContent).toContain(longQuestion);
+    expect(footer?.textContent).toContain('Cancel');
+    expect(footer?.textContent).toContain('Confirm and send');
   });
 
   it('keeps a plain-text selection in a whitespace-preserving preview', async () => {

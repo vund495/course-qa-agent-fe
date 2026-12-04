@@ -1,4 +1,5 @@
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
+import { sessionExpiredError } from "@/lib/session-expired";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -90,14 +91,63 @@ export type ContentGapTopicReport = {
   reason_groups: ContentGapReasonGroup[];
 };
 
+export type ContentGapUnitMetric = {
+  unit_number: number | null;
+  unit_label: string;
+  unit_title: string;
+  material_answers: number;
+  web_fallbacks: number;
+  total_queries: number;
+};
+
+export type GapTicketRef = {
+  id: string;
+  question: string;
+  student_name: string;
+  status: string;
+};
+
+export type SynthesizedGapIssue = {
+  id: string;
+  source: "ticket" | "web_search";
+  issue_title: string;
+  sample_question?: string | null;
+  sample_questions?: string[];
+  unit_number?: number | null;
+  unit_label: string;
+  unit_title?: string | null;
+  category_key:
+    | "materials"
+    | "exercises"
+    | "theory"
+    | "debugging"
+    | "telemetry"
+    | "enrichment"
+    | "others";
+  category_label: string;
+  priority: "High" | "Medium" | "Low" | "Info";
+  priority_reason: string;
+  proposed_resolution: string;
+  resolution_steps?: string[];
+  ticket_count: number;
+  web_query_count: number;
+  student_count: number;
+  ticket_ids: string[];
+  ticket_items?: GapTicketRef[];
+};
+
 export type ContentGapDashboardResponse = {
   class_id: string;
+  window_days?: number;
   total_web_fallbacks: number;
   total_material_answers: number;
   overall_coverage_rate: number;
   critical_topics_count: number;
   total_students_enrolled: number;
   topics: ContentGapTopicReport[];
+  unit_metrics?: ContentGapUnitMetric[];
+  issues?: SynthesizedGapIssue[];
+  has_real_data?: boolean;
   last_updated_at: string;
 };
 
@@ -119,6 +169,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) throw sessionExpiredError();
     const body = await response.json().catch(() => ({}));
     const message = body.detail || `Request failed with status ${response.status}`;
     throw new Error(typeof message === "string" ? message : JSON.stringify(message));
@@ -167,15 +218,15 @@ export const contentGapApi = {
     );
   },
 
-  getContentGaps(classId: string): Promise<ContentGapDashboardResponse> {
+  getContentGaps(classId: string, days = 30): Promise<ContentGapDashboardResponse> {
     return request<ContentGapDashboardResponse>(
-      `/api/classes/${encodeURIComponent(classId)}/content-gaps`,
+      `/api/classes/${encodeURIComponent(classId)}/content-gaps?days=${encodeURIComponent(String(days))}`,
     );
   },
 
-  refreshContentGaps(classId: string): Promise<ContentGapDashboardResponse> {
+  refreshContentGaps(classId: string, days = 30): Promise<ContentGapDashboardResponse> {
     return request<ContentGapDashboardResponse>(
-      `/api/classes/${encodeURIComponent(classId)}/content-gaps/refresh`,
+      `/api/classes/${encodeURIComponent(classId)}/content-gaps/refresh?days=${encodeURIComponent(String(days))}`,
       {
         method: "POST",
       },

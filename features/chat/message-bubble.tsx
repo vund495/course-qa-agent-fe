@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { ThinkingTrace } from './thinking-trace';
 import { ChatMarkdown } from './chat-markdown';
-import { CitationChip } from '@/features/citations/citation-chip';
+import { CitationChip, isSyllabusCitation } from '@/features/citations/citation-chip';
 import { citationKey } from '@/lib/citations';
 import type { ChatCitation } from '@/lib/sse';
 
@@ -55,13 +55,18 @@ export const MessageBubble = React.memo(function MessageBubble({
   const hydrated = React.useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   const curriculumCitations = React.useMemo(
-    () => citations.filter((c) => c.kind !== 'internet'),
+    () =>
+      citations.filter(
+        (c) => c.kind !== 'internet' && !isSyllabusCitation(c)
+      ),
     [citations]
   );
   const internetCitations = React.useMemo(
     () => citations.filter((c) => c.kind === 'internet'),
     [citations]
   );
+  const visibleCitationCount =
+    curriculumCitations.length + internetCitations.length;
 
   return (
     <motion.div
@@ -126,7 +131,7 @@ export const MessageBubble = React.memo(function MessageBubble({
         )}
 
         {/* Citations - grouped into Course Materials and Web Sources */}
-        {!isUser && citations.length > 0 && (
+        {!isUser && visibleCitationCount > 0 && (
           <div className="mt-3 pt-3 border-t border-[#F0F0F0] space-y-2.5">
             {curriculumCitations.length > 0 && (
               <div className="space-y-1.5">

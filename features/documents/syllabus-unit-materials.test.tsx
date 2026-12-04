@@ -331,7 +331,7 @@ describe("SyllabusUnitMaterials accordion", () => {
 
     expect(container.textContent).toContain("Unit materials");
     expect(container.textContent).toContain("Python Basics");
-    expect(container.textContent).toContain("+ Add materials");
+    expect(container.textContent).toContain("Add materials");
     expect(container.textContent).not.toContain("Hide outline");
     expect(container.textContent).not.toContain("Draft preview");
     expect(container.textContent).toContain("unit-one.md");

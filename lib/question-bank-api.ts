@@ -1,17 +1,24 @@
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
+import { sessionExpiredError } from "@/lib/session-expired";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "FILL_IN_BLANK";
 export type QuestionDifficulty =
+  | "REMEMBER"
+  | "UNDERSTAND"
+  | "APPLY"
+  | "ANALYZE"
+  | "NO_EXPERIENCE"
+  | "BASIC"
+  | "INTERMEDIATE"
+  | "ADVANCED"
+  | "EXPERT"
   | "NOVICE"
   | "BEGINNER"
   | "COMPETENT"
   | "PROFICIENT"
-  | "MASTER"
-  | "REMEMBER"
-  | "UNDERSTAND"
-  | "APPLY";
+  | "MASTER";
 export type QuestionStatus = "DRAFT" | "APPROVED" | "ARCHIVED";
 export type QuestionSourceType = "DOCUMENT" | "CHAT_MISCONCEPTION" | "MANUAL" | "EXCEL_IMPORT";
 
@@ -49,13 +56,7 @@ export type BankQuestion = {
   updated_at: string;
 };
 
-export type BankQuestionFilter = {
-  skill_id?: string;
-  question_type?: string;
-  difficulty?: string;
-  status?: string;
-  source_type?: string;
-  search?: string;
+export type BankQuestionListParams = {
   skip?: number;
   limit?: number;
 };
@@ -63,9 +64,6 @@ export type BankQuestionFilter = {
 export type BankQuestionListResponse = {
   total: number;
   items: BankQuestion[];
-  counts_by_difficulty: Record<string, number>;
-  counts_by_type: Record<string, number>;
-  counts_by_status: Record<string, number>;
 };
 
 export type BankQuestionCreatePayload = {
@@ -97,13 +95,19 @@ export type DocumentQuestionGenRequest = {
   difficulty_levels?: QuestionDifficulty[];
   questions_per_level?: Record<string, number>;
   num_questions?: number;
+  questions_per_skill?: number;
 };
 
 export type MisconceptionGenRequest = {
-  timeframe_days: number;
-  skill_ids: string[];
+  timeframe_days?: number;
+  uncovered_only?: boolean;
+  excluded_patterns?: string[];
+  skill_ids?: string[];
+  topic_patterns?: string[];
   questions_per_level?: Record<string, number>;
   num_questions?: number;
+  questions_per_skill?: number;
+  questions_per_theme?: number;
 };
 
 function token(): string | null {
@@ -112,6 +116,7 @@ function token(): string | null {
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
+    if (res.status === 401) throw sessionExpiredError();
     const body = await res.json().catch(() => ({}));
     const message = body?.detail || `Request failed with status ${res.status}`;
     throw new Error(typeof message === "string" ? message : JSON.stringify(message));
@@ -120,17 +125,11 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export const questionBankApi = {
-  async list(classId: string, filters?: BankQuestionFilter): Promise<BankQuestionListResponse> {
+  async list(classId: string, params?: BankQuestionListParams): Promise<BankQuestionListResponse> {
     const auth = token();
     const url = new URL(`${API_URL}/api/classes/${classId}/question-bank`);
-    if (filters?.skill_id) url.searchParams.set("skill_id", filters.skill_id);
-    if (filters?.question_type) url.searchParams.set("question_type", filters.question_type);
-    if (filters?.difficulty) url.searchParams.set("difficulty", filters.difficulty);
-    if (filters?.status) url.searchParams.set("status", filters.status);
-    if (filters?.source_type) url.searchParams.set("source_type", filters.source_type);
-    if (filters?.search) url.searchParams.set("search", filters.search);
-    if (filters?.skip !== undefined) url.searchParams.set("skip", String(filters.skip));
-    if (filters?.limit !== undefined) url.searchParams.set("limit", String(filters.limit));
+    if (params?.skip !== undefined) url.searchParams.set("skip", String(params.skip));
+    if (params?.limit !== undefined) url.searchParams.set("limit", String(params.limit));
 
     const res = await fetch(url.toString(), {
       headers: auth ? { Authorization: `Bearer ${auth}` } : {},

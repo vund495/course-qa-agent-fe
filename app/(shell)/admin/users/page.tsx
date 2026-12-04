@@ -9,7 +9,7 @@ import { isGeneratedCodeCurrent, updateAdminUserForm, type AdminUserFormState } 
 import { ActionMenu } from "@/components/shared/ActionMenu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
-import { paginate } from "@/lib/pagination";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
 import { Pagination } from "@/components/ui/pagination";
 import { AdminPageShell, ADMIN_CARD, AdminTableSkeleton } from "@/components/shared/AdminPageShell";
 import { AppSelect } from "@/components/ui/app-select";
@@ -334,7 +334,7 @@ export default function AdminUsersPage() {
       </div>
 
       {loading ? (
-        <AdminTableSkeleton rows={8} columns={6} />
+        <AdminTableSkeleton rows={PAGE_SIZE} columns={6} />
       ) : (
         <>
         {selected.length > 0 && (

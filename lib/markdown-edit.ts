@@ -1,3 +1,12 @@
+import {
+  INLINE_MARKERS,
+  detectMarkStates,
+  resolveMarkTarget,
+  toggleMark,
+  type InlineMarkId,
+} from "./inline-marks";
+import { isLinePrefixActive, toggleLinePrefix } from "./line-prefixes";
+
 export type MarkdownFormat = "bold" | "italic" | "heading" | "bullet" | "ordered" | "link";
 
 type EditInput = {
@@ -10,6 +19,19 @@ type EditResult = {
   value: string;
   start: number;
   end: number;
+};
+
+/** Formats that wrap text instead of prefixing a line. */
+const INLINE_FORMATS = ["bold", "italic"] as const;
+
+type InlineFormat = (typeof INLINE_FORMATS)[number];
+
+const HEADING_PREFIX = /^#{1,6}\s/;
+
+/** Text offered when there is nothing to wrap, so the user can type over it. */
+const PLACEHOLDERS: Record<InlineFormat, string> = {
+  bold: "bold text",
+  italic: "italic text",
 };
 
 function wrapSelection(
@@ -30,6 +52,26 @@ function wrapSelection(
   return { value, start, end: start + inner.length };
 }
 
+/**
+ * Bold/italic are toggles: a selection (or the word under the caret) that is
+ * already wrapped loses just that marker, otherwise it gains it. That is what
+ * makes `**bold**` + italic become `***bold italic***` and lets the same
+ * button undo itself instead of stacking `****` markers.
+ */
+function toggleInline(input: EditInput, format: InlineFormat): EditResult {
+  const [from, to] = resolveMarkTarget(input.value, input.start, input.end);
+  if (from === to) {
+    const marker = INLINE_MARKERS[format];
+    return wrapSelection(
+      { value: input.value, start: from, end: to },
+      marker,
+      marker,
+      PLACEHOLDERS[format],
+    );
+  }
+  return toggleMark(input.value, input.start, input.end, format);
+}
+
 function prefixCurrentLine(input: EditInput, prefix: string): EditResult {
   const lineStart = input.value.lastIndexOf("\n", input.start - 1) + 1;
   const value = input.value.slice(0, lineStart) + prefix + input.value.slice(lineStart);
@@ -40,24 +82,23 @@ function prefixCurrentLine(input: EditInput, prefix: string): EditResult {
   };
 }
 
-function prefixSelectedLines(input: EditInput, prefix: string): EditResult {
-  const lineStart = input.value.lastIndexOf("\n", input.start - 1) + 1;
-  const nextBreak = input.value.indexOf("\n", input.end);
-  const blockEnd = nextBreak === -1 ? input.value.length : nextBreak;
-  const lines = input.value.slice(lineStart, blockEnd).split("\n");
-  let added = 0;
-  const nextLines = lines.map((line) => {
-    if (!line.trim()) return line;
-    added += prefix.length;
-    return prefix + line;
-  });
+function lineTextAt(value: string, index: number): { start: number; text: string } {
+  const start = value.lastIndexOf("\n", Math.max(0, index - 1)) + 1;
+  const found = value.indexOf("\n", index);
+  return { start, text: value.slice(start, found === -1 ? value.length : found) };
+}
+
+/** Heading is a toggle too: a line that already starts with `#` loses it. */
+function toggleHeading(input: EditInput): EditResult {
+  const { start: lineStart, text } = lineTextAt(input.value, input.start);
+  const existing = HEADING_PREFIX.exec(text);
+  if (!existing) return prefixCurrentLine(input, "## ");
+  const shift = existing[0].length;
+  const lineEnd = lineStart + text.length;
   return {
-    value:
-      input.value.slice(0, lineStart) +
-      nextLines.join("\n") +
-      input.value.slice(blockEnd),
-    start: input.start + prefix.length,
-    end: input.end + added,
+    value: input.value.slice(0, lineStart) + text.slice(shift) + input.value.slice(lineEnd),
+    start: Math.max(lineStart, input.start - shift),
+    end: Math.max(lineStart, input.end - shift),
   };
 }
 
@@ -79,18 +120,41 @@ export function applyMarkdownFormat(
 ): EditResult {
   switch (format) {
     case "bold":
-      return wrapSelection(input, "**", "**", "bold text");
+      return toggleInline(input, "bold");
     case "italic":
-      return wrapSelection(input, "*", "*", "italic text");
+      return toggleInline(input, "italic");
     case "heading":
-      return prefixCurrentLine(input, "## ");
+      return toggleHeading(input);
     case "bullet":
-      return prefixSelectedLines(input, "- ");
+      return toggleLinePrefix(input.value, input.start, input.end, "bullets");
     case "ordered":
-      return prefixSelectedLines(input, "1. ");
+      return toggleLinePrefix(input.value, input.start, input.end, "ordered");
     case "link":
       return insertLink(input);
     default:
       return input;
   }
+}
+
+/**
+ * Toolbar state for the caret/selection: inline marks plus the list prefixes,
+ * which are toggles too, so the buttons can show when they are applied.
+ */
+export function detectMarkdownFormats(input: EditInput): MarkdownFormat[] {
+  const formats = detectMarkStates(
+    input.value,
+    input.start,
+    input.end,
+    INLINE_FORMATS as readonly InlineMarkId[],
+  ) as MarkdownFormat[];
+  if (isLinePrefixActive(input.value, input.start, input.end, "bullets")) {
+    formats.push("bullet");
+  }
+  if (isLinePrefixActive(input.value, input.start, input.end, "ordered")) {
+    formats.push("ordered");
+  }
+  if (HEADING_PREFIX.test(lineTextAt(input.value, input.start).text)) {
+    formats.push("heading");
+  }
+  return formats;
 }

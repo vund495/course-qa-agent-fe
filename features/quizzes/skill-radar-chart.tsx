@@ -13,41 +13,62 @@ const LEVEL_META: Record<
   string,
   { label: string; bg: string; border: string; text: string; ringPercent: number }
 > = {
-  NOVICE: {
-    label: "Novice",
+  NO_EXPERIENCE: {
+    label: "No Experience",
     bg: "bg-slate-100",
     border: "border-slate-300",
     text: "text-slate-800",
     ringPercent: 20,
   },
-  BEGINNER: {
-    label: "Beginner",
+  BASIC: {
+    label: "Basic",
     bg: "bg-blue-50",
     border: "border-blue-200",
     text: "text-blue-700",
     ringPercent: 40,
   },
-  COMPETENT: {
-    label: "Competent",
+  INTERMEDIATE: {
+    label: "Intermediate",
     bg: "bg-emerald-50",
     border: "border-emerald-200",
     text: "text-emerald-700",
     ringPercent: 60,
   },
-  PROFICIENT: {
-    label: "Proficient",
+  ADVANCED: {
+    label: "Advanced",
     bg: "bg-muted",
     border: "border-border",
     text: "text-foreground",
     ringPercent: 80,
   },
-  MASTER: {
-    label: "Master",
+  EXPERT: {
+    label: "Expert",
     bg: "bg-purple-50",
     border: "border-purple-200",
     text: "text-purple-700",
     ringPercent: 100,
   },
+  // Backward compatibility
+  NOVICE: { label: "No Experience", bg: "bg-slate-100", border: "border-slate-300", text: "text-slate-800", ringPercent: 20 },
+  BEGINNER: { label: "Basic", bg: "bg-blue-50", border: "border-blue-200", text: "text-blue-700", ringPercent: 40 },
+  COMPETENT: { label: "Intermediate", bg: "bg-emerald-50", border: "border-emerald-200", text: "text-emerald-700", ringPercent: 60 },
+  PROFICIENT: { label: "Advanced", bg: "bg-muted", border: "border-border", text: "text-foreground", ringPercent: 80 },
+  MASTER: { label: "Expert", bg: "bg-purple-50", border: "border-purple-200", text: "text-purple-700", ringPercent: 100 },
+};
+
+const ORDERED_LEVELS = ["NO_EXPERIENCE", "BASIC", "INTERMEDIATE", "ADVANCED", "EXPERT"] as const;
+
+const LEVEL_FALLBACK: Record<string, string> = {
+  NO_EXPERIENCE: "NOVICE",
+  BASIC: "BEGINNER",
+  INTERMEDIATE: "COMPETENT",
+  ADVANCED: "PROFICIENT",
+  EXPERT: "MASTER",
+  NOVICE: "NO_EXPERIENCE",
+  BEGINNER: "BASIC",
+  COMPETENT: "INTERMEDIATE",
+  PROFICIENT: "ADVANCED",
+  MASTER: "EXPERT",
 };
 
 export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
@@ -129,7 +150,7 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
             <p className="font-semibold">Foundation Gap Alert Detected</p>
             <p className="mt-0.5 leading-relaxed text-muted-foreground">
               One or more skills have a prerequisite foundation gap: questions at higher difficulty
-              levels were answered correctly, but foundational novice-level questions were missed.
+              levels were answered correctly, but foundational questions were missed.
               Review the detailed breakdown below to reinforce core concepts.
             </p>
           </div>
@@ -203,6 +224,8 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
                   const isRight = x > center + 10;
                   const isLeft = x < center - 10;
                   const textAnchor = isRight ? "start" : isLeft ? "end" : "middle";
+                  const labelText = item.skill_name || item.skill_code || "";
+                  const displayLabel = labelText.length > 20 ? labelText.slice(0, 18) + "…" : labelText;
                   return (
                     <text
                       key={i}
@@ -212,7 +235,8 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
                       dominantBaseline="central"
                       className="text-[11px] font-semibold fill-slate-700"
                     >
-                      {item.skill_code}
+                      <title>{labelText}</title>
+                      {displayLabel}
                     </text>
                   );
                 })}
@@ -267,9 +291,6 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
                       <h4 className="text-xs font-bold text-slate-900">
                         {item.skill_name || item.skill_code}
                       </h4>
-                      <span className="text-[10px] font-mono font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                        {item.skill_code}
-                      </span>
                     </div>
                   </div>
 
@@ -290,7 +311,7 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-[11px] text-slate-500 border-slate-200">
-                        Below Novice
+                        No Experience
                       </Badge>
                     )}
                     <span className="text-xs font-bold text-slate-700 ml-1">
@@ -302,8 +323,8 @@ export function SkillRadarChart({ radarItems }: SkillRadarChartProps) {
                 {/* Level Breakdown Grid */}
                 {item.breakdown && Object.keys(item.breakdown).length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
-                    {["NOVICE", "BEGINNER", "COMPETENT", "PROFICIENT", "MASTER"].map((lvl) => {
-                      const breakdown = item.breakdown[lvl];
+                    {ORDERED_LEVELS.map((lvl) => {
+                      const breakdown = item.breakdown[lvl] || (LEVEL_FALLBACK[lvl] ? item.breakdown[LEVEL_FALLBACK[lvl]] : undefined);
                       const meta = LEVEL_META[lvl];
                       if (!breakdown) {
                         return (

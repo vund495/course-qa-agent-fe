@@ -150,6 +150,18 @@ describe("handover API client", () => {
     } finally { restore(); }
   });
 
+  it("adds the selected year independently of leave status", async () => {
+    const { calls, restore } = setupMockFetch([]);
+    try {
+      await handoverApi.listAdminLeaves(undefined, 2026);
+      await handoverApi.listAdminLeaves("pending", 2026);
+      expect(calls.map(call => call.url.split("/api")[1])).toEqual([
+        "/admin/leaves?year=2026",
+        "/admin/leaves?status=pending&year=2026",
+      ]);
+    } finally { restore(); }
+  });
+
   it("surfaces the backend detail on failure", async () => {
     const { restore } = setupMockFetch({ detail: "Only admins can view the admin queue." }, 403);
     try {

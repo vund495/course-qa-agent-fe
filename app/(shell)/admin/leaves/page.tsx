@@ -5,6 +5,7 @@ import {
   ADMIN_CARD,
   ADMIN_INPUT,
 } from "@/components/shared/AdminPageShell";
+import { SkeletonCard, SkeletonLine } from "@/components/shared/page-skeleton";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
 import { Button } from "@/components/ui/button";
@@ -110,7 +111,15 @@ export default function AdminLeavesPage() {
         </select>
       </label>
       {loading ? (
-        <p role="status">Loading leave requests…</p>
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <SkeletonCard key={i} className="space-y-2 p-5">
+              <SkeletonLine className="h-4 w-1/3" />
+              <SkeletonLine className="h-3.5 w-2/3" />
+              <SkeletonLine className="h-3.5 w-1/2" />
+            </SkeletonCard>
+          ))}
+        </div>
       ) : error ? (
         <div role="alert" className="text-red-700">
           {error}

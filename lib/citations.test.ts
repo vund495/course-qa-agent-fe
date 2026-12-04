@@ -74,7 +74,7 @@ describe("citation helpers", () => {
     expect(uniqueCitations([first, first, second])).toEqual([first, second]);
   });
 
-  it("renders curriculum markers as short real-metadata labels", () => {
+  it("strips curriculum markers so the answer body carries no inline label", () => {
     const result = formatInlineCitations("A fact [1].", [
       citation({
         title: "<u>DSA</u>.pdf",
@@ -83,13 +83,13 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe("A fact ([DSA · Trang 7](#citation-1)).");
+    expect(result).toBe("A fact.");
     expect(result).not.toContain(".pdf");
     expect(result).not.toContain("<u>");
     expect(result).not.toContain("<i>");
   });
 
-  it("uses document, numbered section, and page for DSA inline labels", () => {
+  it("strips every curriculum marker in a sentence", () => {
     const result = formatInlineCitations("A [1] B [2].", [
       citation({
         title: "Dsa.pdf",
@@ -106,9 +106,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe(
-      "A ([Dsa · Mục 1.1 · Trang 12](#citation-1)) B ([Dsa · Mục 1.2 · Trang 12](#citation-2)).",
-    );
+    expect(result).toBe("A B.");
   });
 
   it("groups aliases of one resolved citation", () => {
@@ -120,9 +118,7 @@ describe("citation helpers", () => {
       indexes: [1, 2],
     });
 
-    expect(formatInlineCitations("Both [1][2].", [shared])).toBe(
-      "Both ([Dsa · Mục 1.1 · Trang 12](#citation-1)).",
-    );
+    expect(formatInlineCitations("Both [1][2].", [shared])).toBe("Both.");
   });
 
   it("keeps distinct citations even when their short labels match", () => {
@@ -143,9 +139,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe(
-      "Both ([Dsa · Trang 12](#citation-1); [Dsa · Trang 12](#citation-2)).",
-    );
+    expect(result).toBe("Both.");
   });
 
   it("falls back to document and page when the chunk has no numbered section", () => {
@@ -153,7 +147,7 @@ describe("citation helpers", () => {
       citation({ title: "DSA.pdf", page: 1, section: null }),
     ]);
 
-    expect(result).toBe("A fact ([DSA · Trang 1](#citation-1)).");
+    expect(result).toBe("A fact.");
   });
 
   it("keeps document and page for a live multi-page range", () => {
@@ -167,7 +161,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe("A fact ([DSA · Trang 8-9](#citation-1)).");
+    expect(result).toBe("A fact.");
   });
 
   it("keeps short labels when the source label has html entities", () => {
@@ -179,7 +173,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe("A fact ([DSA & ML · Trang 7](#citation-1)).");
+    expect(result).toBe("A fact.");
   });
 
   it("drops only the adjacent redundant page locator before a curriculum marker", () => {
@@ -194,9 +188,7 @@ describe("citation helpers", () => {
       ],
     );
 
-    expect(result).toBe(
-      "Earlier (Page 2) stays. A fact ([DSA · Trang 7](#citation-1)).",
-    );
+    expect(result).toBe("Earlier (Page 2) stays. A fact.");
   });
 
   it("preserves a non-numeric page reference before a curriculum marker", () => {
@@ -208,9 +200,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe(
-      "A fact (Page reference) ([DSA · Trang 7](#citation-1)).",
-    );
+    expect(result).toBe("A fact (Page reference).");
   });
 
   it("drops a numeric localized page range before a curriculum marker", () => {
@@ -224,9 +214,7 @@ describe("citation helpers", () => {
       }),
     ]);
 
-    expect(result).toBe(
-      "A fact ([DSA · Trang 8-9](#citation-1)).",
-    );
+    expect(result).toBe("A fact.");
   });
 
   it("keeps a page locator before a web marker", () => {
@@ -278,16 +266,14 @@ describe("citation helpers", () => {
       ],
     );
 
-    expect(result).toBe(
-      "Both ([Git Lab Guide · Trang 8](#citation-1); [Git Lab Guide · Trang 9](#citation-2)) and an unknown [9].",
-    );
+    expect(result).toBe("Both and an unknown [9].");
   });
 
   it("leaves citation-like text inside code untouched", () => {
     const content = "Use `items[1]` in code.\n\n```ts\nconst x = items[1];\n```\n\nFact [1].";
 
     expect(formatInlineCitations(content, [citation()])).toBe(
-      "Use `items[1]` in code.\n\n```ts\nconst x = items[1];\n```\n\nFact ([Quiz · Trang 1](#citation-1)).",
+      "Use `items[1]` in code.\n\n```ts\nconst x = items[1];\n```\n\nFact.",
     );
   });
 });

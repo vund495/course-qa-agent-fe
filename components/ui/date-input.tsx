@@ -4,23 +4,30 @@ import * as React from "react";
 import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function formatIsoDateForDisplay(value: string): string {
+type DateSeparator = "/" | "-";
+
+export function formatIsoDateForDisplay(value: string, separator: DateSeparator = "/"): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  return [match[3], match[2], match[1]].join(separator);
 }
 
-export function parseDisplayDate(value: string): string | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+export function parseDisplayDate(value: string, separator: DateSeparator = "/"): string | null {
+  const pattern = separator === "-"
+    ? /^(\d{2})-(\d{2})-(\d{4})$/
+    : /^(\d{2})\/(\d{2})\/(\d{4})$/;
+  const match = pattern.exec(value.trim());
   if (!match) return null;
   const day = Number(match[1]);
   const month = Number(match[2]);
   const year = Number(match[3]);
-  const date = new Date(year, month - 1, day);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
+    year < 1 ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
   ) {
     return null;
   }
@@ -34,14 +41,28 @@ export function DateInput({
   min,
   max,
   disabled,
+  inputMode = "numeric",
+  separator = "/",
+  strict = false,
   ...props
 }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
   value: string;
+  separator?: DateSeparator;
+  /** Keep an invalid draft visible and clear the form value until it is corrected. */
+  strict?: boolean;
   onChange: (value: string) => void;
 }) {
   const [draft, setDraft] = React.useState<string | null>(null);
   const pickerRef = React.useRef<HTMLInputElement>(null);
-  const display = draft ?? formatIsoDateForDisplay(value);
+  const display = draft ?? formatIsoDateForDisplay(value, separator);
+
+  function parseAllowedDate(text: string) {
+    const parsed = parseDisplayDate(text, separator);
+    if (!parsed || (min && parsed < String(min)) || (max && parsed > String(max))) {
+      return null;
+    }
+    return parsed;
+  }
 
   const applyDisplayValue = (next: string) => {
     setDraft(next);
@@ -49,10 +70,8 @@ export function DateInput({
       onChange("");
       return;
     }
-    const parsed = parseDisplayDate(next);
-    if (parsed && (!min || parsed >= String(min)) && (!max || parsed <= String(max))) {
-      onChange(parsed);
-    }
+    const parsed = parseAllowedDate(next);
+    if (parsed || strict) onChange(parsed ?? "");
   };
 
   return (
@@ -60,21 +79,16 @@ export function DateInput({
       <input
         {...props}
         type="text"
-        inputMode="numeric"
-        placeholder="DD/MM/YYYY"
+        inputMode={inputMode}
+        placeholder={`DD${separator}MM${separator}YYYY`}
         autoComplete="off"
         disabled={disabled}
         value={display}
         onChange={(event) => applyDisplayValue(event.target.value)}
         onBlur={() => {
-          const parsed = parseDisplayDate(display);
-          if (
-            parsed &&
-            (!min || parsed >= String(min)) &&
-            (!max || parsed <= String(max))
-          ) {
-            onChange(parsed);
-          }
+          const parsed = parseAllowedDate(display);
+          if (parsed) onChange(parsed);
+          else if (strict) return;
           setDraft(null);
         }}
         className={cn("pr-9", className)}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
+  GraduationCap,
   Lightbulb,
   MinusCircle,
   XCircle,
@@ -12,8 +13,21 @@ import {
 import { WorkspacePageHeader } from "@/components/shared/WorkspacePageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useProfile } from "@/features/profile/profile-context";
+import { canonicalLevel, levelBadgeClass, skillLevelLabel } from "@/lib/skill-profile-api";
+import type { SkillLevel } from "@/lib/skill-profile-api";
+import { studentQuizApi } from "@/lib/student-quiz-api";
 import {
   studentQuizResultApi,
   type QuizAnswerResult,
@@ -29,6 +43,13 @@ import {
   formatScoreOutOfTen,
   questionTypeLabel,
 } from "./quiz-result-format";
+import {
+  consumeQuizAchievementPending,
+  consumeQuizAchievementPendingAttempt,
+  hasQuizAchievementPending,
+  hasQuizAchievementPendingAttempt,
+  markQuizAchievementPending,
+} from "./quiz-achievement-marker";
 
 /**
  * Student answer review for one submitted attempt (AI-154 AC-03). Correct
@@ -46,6 +67,40 @@ export function StudentQuizResult({
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [reloadToken, setReloadToken] = React.useState(0);
+  const [achievement, setAchievement] = React.useState<{
+    ownerId: string;
+    quizId: string;
+    attemptId: string;
+    name: string;
+    skills: { name: string; level: SkillLevel }[];
+  } | null>(null);
+  const completedAchievementRef = React.useRef<string | null>(null);
+  const pendingAchievementRef = React.useRef<string | null>(null);
+  const activeAchievementRef = React.useRef<string | null>(null);
+  const identityRef = React.useRef<string | null>(null);
+  const mountedRef = React.useRef(true);
+  const { profile } = useProfile();
+  const profileId = profile?.id ?? null;
+  const profileName = profile?.username ?? "";
+  const profileNameRef = React.useRef(profileName);
+  const visibleAchievement =
+    achievement &&
+    achievement.ownerId === profileId &&
+    achievement.quizId === quizId &&
+    achievement.attemptId === attemptId
+      ? achievement
+      : null;
+
+  React.useEffect(() => {
+    profileNameRef.current = profileName;
+  }, [profileName]);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -67,6 +122,112 @@ export function StudentQuizResult({
       cancelled = true;
     };
   }, [quizId, attemptId, reloadToken]);
+
+  // AI-205: the canonical result route owns the congratulation card. The marker
+  // is only present for the attempt just submitted in this tab; history/refresh
+  // has no marker and never reopens the card. The radar comes from the session
+  // response (AI-154 result does not carry it) and is never recomputed here.
+  //
+  // The effect is keyed by the authenticated user id, not the whole profile
+  // object: a same-user profile refresh/rename must not cancel the pending
+  // request. A different user id, logout, reload or unmount invalidates it.
+  React.useEffect(() => {
+    if (!profileId) {
+      if (identityRef.current !== null) {
+        identityRef.current = null;
+        activeAchievementRef.current = null;
+        pendingAchievementRef.current = null;
+        completedAchievementRef.current = null;
+      }
+      return;
+    }
+
+    if (identityRef.current !== profileId) {
+      identityRef.current = profileId;
+      activeAchievementRef.current = null;
+      pendingAchievementRef.current = null;
+      completedAchievementRef.current = null;
+    }
+
+    if (!result) return;
+    const key = `${profileId}:${attemptId}:${reloadToken}`;
+    if (completedAchievementRef.current === key) return;
+    if (pendingAchievementRef.current === key) return;
+    if (activeAchievementRef.current === key) return;
+
+    if (profileId !== result.student_id) {
+      consumeQuizAchievementPending(profileId, attemptId);
+      completedAchievementRef.current = key;
+      return;
+    }
+    if (result.is_passed !== true || !result.graded_at) {
+      consumeQuizAchievementPending(profileId, attemptId);
+      consumeQuizAchievementPendingAttempt(attemptId);
+      completedAchievementRef.current = key;
+      return;
+    }
+
+    // The player usually writes the user-scoped marker. If submit finished
+    // before the profile loaded it writes an attempt-only handoff instead;
+    // promote it only after the ownership check above.
+    let markerReady = hasQuizAchievementPending(profileId, attemptId);
+    if (!markerReady && hasQuizAchievementPendingAttempt(attemptId)) {
+      markQuizAchievementPending(profileId, attemptId);
+      markerReady =
+        consumeQuizAchievementPendingAttempt(attemptId) &&
+        consumeQuizAchievementPending(profileId, attemptId);
+    } else if (markerReady) {
+      markerReady = consumeQuizAchievementPending(profileId, attemptId);
+    }
+    if (!markerReady) return;
+
+    pendingAchievementRef.current = key;
+    activeAchievementRef.current = key;
+    studentQuizApi
+      .get(attemptId)
+      .then((session) => {
+        if (!mountedRef.current || activeAchievementRef.current !== key) {
+          return;
+        }
+        pendingAchievementRef.current = null;
+        completedAchievementRef.current = key;
+        const sessionResult = session.result;
+        if (
+          !sessionResult ||
+          sessionResult.quiz_id !== quizId ||
+          sessionResult.attempt_id !== attemptId ||
+          sessionResult.is_passed !== true
+        ) {
+          return;
+        }
+        const skills = (sessionResult.skill_radar ?? [])
+          .map((item) => ({
+            name: item.skill_name || item.skill_code || "Skill",
+            level: canonicalLevel(item.achieved_level),
+          }))
+          .filter(
+            (item): item is { name: string; level: SkillLevel } =>
+              item.level !== null,
+          );
+        if (skills.length > 0) {
+          setAchievement({
+            ownerId: profileId,
+            quizId,
+            attemptId,
+            name: profileNameRef.current,
+            skills,
+          });
+        }
+      })
+      .catch(() => {
+        if (!mountedRef.current || activeAchievementRef.current !== key) {
+          return;
+        }
+        pendingAchievementRef.current = null;
+        completedAchievementRef.current = key;
+        // The result screen must stay usable if the session/radar read fails.
+      });
+  }, [result, profileId, quizId, attemptId, reloadToken]);
 
   function retry() {
     setLoading(true);
@@ -195,6 +356,64 @@ export function StudentQuizResult({
           ))}
         </ol>
       </section>
+
+      <Dialog
+        open={visibleAchievement !== null}
+        onOpenChange={(open) => {
+          if (!open) setAchievement(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[var(--brand-line)] bg-[var(--brand-soft)] text-[var(--brand-ink)] shadow-xs">
+                <GraduationCap className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-heading text-[15px] font-bold leading-none text-[#111111]">
+                  Course Q&amp;A
+                </p>
+                <p className="mt-1 text-[11px] font-medium leading-none text-[#5A5A5A]">
+                  Syllabus Agent
+                </p>
+              </div>
+            </div>
+            <DialogTitle className="mt-2 text-xl font-semibold text-[#111111]">
+              Congratulations!
+            </DialogTitle>
+            <DialogDescription className="text-[13px] text-[#5A5A5A]">
+              {visibleAchievement?.name} has achieved the following skills in this assessment.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-2">
+            {visibleAchievement?.skills.map((skill) => (
+              <li
+                key={`${skill.name}:${skill.level}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EDEDED] bg-[#FAFAFA] px-3.5 py-2.5"
+              >
+                <span className="min-w-0 truncate text-[13px] font-medium text-[#111111]">
+                  {skill.name}
+                </span>
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${levelBadgeClass(skill.level)}`}
+                >
+                  {skillLevelLabel(skill.level)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button asChild>
+              <Link href="/account">View</Link>
+            </Button>
+            <DialogClose asChild>
+              <Button type="button" variant="secondary">
+                Close
+              </Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -263,7 +482,8 @@ function QuestionReview({ question }: { question: QuizQuestionResult }) {
                   >
                     <span
                       className={cn(
-                        "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold",
+                        "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center border text-[11px] font-bold",
+                        question.question_type === "MULTIPLE_CHOICE" ? "rounded-md" : "rounded-full",
                         isCorrect
                           ? "border-green-700 text-green-900"
                           : isSelected
@@ -325,10 +545,20 @@ function QuestionReview({ question }: { question: QuizQuestionResult }) {
           {question.explanation && (
             <div className="flex gap-2 rounded-md bg-[#F4F7FA] px-3 py-2 text-sm text-slate-700">
               <Lightbulb className="mt-0.5 size-4 shrink-0 text-[#294D72]" aria-hidden="true" />
-              <p>
-                <span className="font-semibold">Explanation: </span>
-                {question.explanation}
-              </p>
+              <div className="space-y-1">
+                {(question.skill_name || question.skill_code) && (
+                  <p className="text-xs text-slate-600">
+                    <span className="font-semibold text-slate-900">Skill: </span>
+                    <span className="font-medium text-indigo-700">
+                      {question.skill_name || question.skill_code}
+                    </span>
+                  </p>
+                )}
+                <p>
+                  <span className="font-semibold">Explanation: </span>
+                  {question.explanation}
+                </p>
+              </div>
             </div>
           )}
         </CardContent>

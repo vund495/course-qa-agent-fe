@@ -13,11 +13,43 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { QuizQuestion, QuizQuestionInput } from "@/lib/quiz-api";
+import { type Skill, skillApi } from "@/lib/skill-api";
 
 const LABELS = ["A", "B", "C", "D", "E", "F"] as const;
 const TYPES = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "FILL_IN_BLANK"] as const;
-const LEVELS = ["REMEMBER", "UNDERSTAND", "APPLY"] as const;
+const BLOOM_LEVELS = [
+  { key: "REMEMBER", label: "Remember (Recall & Syntax)" },
+  { key: "UNDERSTAND", label: "Understand (Comprehension)" },
+  { key: "APPLY", label: "Apply (Problem Solving)" },
+  { key: "ANALYZE", label: "Analyze (Debugging & Architecture)" },
+] as const;
+
+type BloomKey = (typeof BLOOM_LEVELS)[number]["key"];
+
+const LEVEL_NORMALIZATION: Record<string, BloomKey> = {
+  REMEMBER: "REMEMBER",
+  NOVICE: "REMEMBER",
+  NO_EXPERIENCE: "REMEMBER",
+  UNDERSTAND: "UNDERSTAND",
+  BEGINNER: "UNDERSTAND",
+  BASIC: "UNDERSTAND",
+  APPLY: "APPLY",
+  COMPETENT: "APPLY",
+  INTERMEDIATE: "APPLY",
+  ANALYZE: "ANALYZE",
+  PROFICIENT: "ANALYZE",
+  ADVANCED: "ANALYZE",
+  EXPERT: "ANALYZE",
+  MASTER: "ANALYZE",
+};
 
 type OptionDraft = { option_text: string; is_correct: boolean };
 
@@ -25,7 +57,8 @@ type DraftState = {
   question_type: (typeof TYPES)[number];
   question: string;
   points: string;
-  difficulty: (typeof LEVELS)[number];
+  difficulty: BloomKey;
+  skill_id: string;
   explanation: string;
   rubric: string;
   source_reference: string;
@@ -40,21 +73,27 @@ function toDraft(question: QuizQuestion | null): DraftState {
       question: "",
       points: "1",
       difficulty: "REMEMBER",
+      skill_id: "",
       explanation: "",
       rubric: "",
       source_reference: "",
       options: [
         { option_text: "", is_correct: true },
         { option_text: "", is_correct: false },
+        { option_text: "", is_correct: false },
+        { option_text: "", is_correct: false },
       ],
       correct_answers: "",
     };
   }
+  const rawDiff = question.difficulty ? question.difficulty.toUpperCase() : "REMEMBER";
+  const normalizedDiff = LEVEL_NORMALIZATION[rawDiff] || "REMEMBER";
   return {
     question_type: question.question_type,
     question: question.question,
     points: String(question.points),
-    difficulty: question.difficulty,
+    difficulty: normalizedDiff,
+    skill_id: question.skill_id ?? "",
     explanation: question.explanation ?? "",
     rubric: question.rubric ?? "",
     source_reference: question.source_reference ?? "",
@@ -66,6 +105,8 @@ function toDraft(question: QuizQuestion | null): DraftState {
           }))
         : [
             { option_text: "", is_correct: true },
+            { option_text: "", is_correct: false },
+            { option_text: "", is_correct: false },
             { option_text: "", is_correct: false },
           ],
     correct_answers: (question.grading_config?.correct_answers ?? []).join("\n"),
@@ -103,6 +144,7 @@ function buildInput(draft: DraftState): { payload?: QuizQuestionInput; error?: s
       question: draft.question.trim(),
       points,
       difficulty: draft.difficulty,
+      skill_id: draft.skill_id.trim() ? draft.skill_id.trim() : null,
       explanation: draft.explanation.trim() || null,
       rubric: draft.rubric.trim() || null,
       source_reference: draft.source_reference.trim() || null,
@@ -120,18 +162,35 @@ export function QuizQuestionEditor({
   open,
   question,
   saving,
+  classId,
   onClose,
   onSave,
 }: {
   open: boolean;
   question: QuizQuestion | null;
   saving: boolean;
+  classId?: string;
   onClose: () => void;
   onSave: (payload: QuizQuestionInput) => Promise<void>;
 }) {
   const [draft, setDraft] = React.useState<DraftState>(() => toDraft(question));
   const [error, setError] = React.useState<string | null>(null);
   const [prevOpen, setPrevOpen] = React.useState(open);
+  const [skills, setSkills] = React.useState<Skill[]>([]);
+
+  React.useEffect(() => {
+    if (!classId || !open) return;
+    let active = true;
+    skillApi
+      .listClassSkills(classId)
+      .then((data) => {
+        if (active) setSkills(data);
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [classId, open]);
 
   // Re-seed whenever the dialog opens, so a cancelled edit never leaks in.
   if (open !== prevOpen) {
@@ -203,34 +262,90 @@ export function QuizQuestionEditor({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (!next && !saving ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{question ? "Edit question" : "Add question"}</DialogTitle>
-          <DialogDescription>
-            {question
-              ? "Saving replaces this question and its options in place."
-              : "The new question is appended at the end of the quiz."}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-h-[92vh] w-[95vw] sm:max-w-3xl md:max-w-4xl p-0 flex flex-col gap-0 overflow-hidden bg-white shadow-2xl rounded-2xl">
+        {/* Sticky / Fixed Header */}
+        <div className="p-5 sm:p-6 border-b bg-white shrink-0 z-10 shadow-xs">
+          <DialogHeader>
+            <DialogTitle>{question ? "Edit question" : "Add question"}</DialogTitle>
+            <DialogDescription>
+              {question
+                ? "Saving replaces this question and its options in place."
+                : "The new question is appended at the end of the quiz."}
+            </DialogDescription>
+          </DialogHeader>
+        </div>
 
-        <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {/* Scrollable Body */}
+        <div className="p-6 sm:p-7 overflow-y-auto flex-1">
+          <div className="grid gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="qq-type">Type</Label>
-              <select
-                id="qq-type"
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+              <Label htmlFor="qq-type">Question Type</Label>
+              <Select
                 value={draft.question_type}
-                onChange={(event) => changeType(event.target.value as DraftState["question_type"])}
+                onValueChange={(val) => changeType(val as DraftState["question_type"])}
                 disabled={saving}
               >
-                {TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="qq-type" className="h-8 w-full text-xs">
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TYPES.map((type) => (
+                    <SelectItem key={type} value={type} className="text-xs">
+                      {type.replaceAll("_", " ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="qq-level">Cognitive Depth (Bloom)</Label>
+              <Select
+                value={draft.difficulty}
+                onValueChange={(val) =>
+                  setDraft((c) => ({ ...c, difficulty: val as DraftState["difficulty"] }))
+                }
+                disabled={saving}
+              >
+                <SelectTrigger id="qq-level" className="h-8 w-full text-xs">
+                  <SelectValue placeholder="Select level" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BLOOM_LEVELS.map(({ key, label }) => (
+                    <SelectItem key={key} value={key} className="text-xs">
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="qq-skill">Mapped Skill</Label>
+              <Select
+                value={draft.skill_id || "NONE"}
+                onValueChange={(val) =>
+                  setDraft((c) => ({ ...c, skill_id: val === "NONE" ? "" : val }))
+                }
+                disabled={saving}
+              >
+                <SelectTrigger id="qq-skill" className="h-8 w-full text-xs">
+                  <SelectValue placeholder="Mapped Skill" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  <SelectItem value="NONE" className="text-xs">
+                    (No specific skill)
+                  </SelectItem>
+                  {skills.map((s) => (
+                    <SelectItem key={s.id} value={s.id} className="text-xs">
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="grid gap-1.5">
               <Label htmlFor="qq-points">Points</Label>
               <Input
@@ -241,25 +356,8 @@ export function QuizQuestionEditor({
                 value={draft.points}
                 onChange={(event) => setDraft((c) => ({ ...c, points: event.target.value }))}
                 disabled={saving}
+                className="h-8 text-xs"
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="qq-level">Difficulty</Label>
-              <select
-                id="qq-level"
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-                value={draft.difficulty}
-                onChange={(event) =>
-                  setDraft((c) => ({ ...c, difficulty: event.target.value as DraftState["difficulty"] }))
-                }
-                disabled={saving}
-              >
-                {LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {level}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
 
@@ -277,7 +375,14 @@ export function QuizQuestionEditor({
 
           {isChoice ? (
             <div className="grid gap-2">
-              <Label>Options</Label>
+              <div className="flex items-center justify-between">
+                <Label>Options</Label>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  {draft.question_type === "MULTIPLE_CHOICE"
+                    ? "Checkbox format · Multiple options can be correct"
+                    : "Radio format · Exactly 1 option must be correct"}
+                </span>
+              </div>
               {draft.options.map((option, index) => (
                 <div key={index} className="flex items-center gap-2">
                   <button
@@ -286,9 +391,13 @@ export function QuizQuestionEditor({
                     aria-label={`Mark option ${LABELS[index]} correct`}
                     aria-pressed={option.is_correct}
                     className={
-                      option.is_correct
-                        ? "size-5 shrink-0 rounded-full border-2 border-green-700 bg-green-100 text-[11px] font-bold text-green-900"
-                        : "size-5 shrink-0 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-400"
+                      draft.question_type === "MULTIPLE_CHOICE"
+                        ? option.is_correct
+                          ? "size-5 shrink-0 rounded-md border-2 border-green-700 bg-green-100 text-[11px] font-bold text-green-900 shadow-xs"
+                          : "size-5 shrink-0 rounded-md border border-slate-300 text-[11px] font-semibold text-slate-400"
+                        : option.is_correct
+                          ? "size-5 shrink-0 rounded-full border-2 border-green-700 bg-green-100 text-[11px] font-bold text-green-900 shadow-xs"
+                          : "size-5 shrink-0 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-400"
                     }
                   >
                     {LABELS[index]}
@@ -393,16 +502,20 @@ export function QuizQuestionEditor({
             </p>
           )}
         </div>
+        </div>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="button" onClick={() => void submit()} disabled={saving}>
-            {saving && <LoaderCircle className="animate-spin" />}
-            Save question
-          </Button>
-        </DialogFooter>
+        {/* Sticky / Fixed Footer */}
+        <div className="p-4 px-6 border-t bg-slate-50/80 shrink-0 z-10">
+          <DialogFooter className="flex items-center justify-end gap-2 sm:gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => void submit()} disabled={saving}>
+              {saving && <LoaderCircle className="animate-spin" />}
+              Save question
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   GraduationCap,
   Mail,
@@ -22,12 +23,23 @@ import { CourseAiVisualPanel } from "@/features/login/course-ai-visual-panel";
 import { clearChatSessionCache } from "@/lib/chat-session-cache";
 
 export default function LoginPage() {
+  // useSearchParams needs a Suspense boundary or the static /login prerender fails.
+  return (
+    <React.Suspense fallback={null}>
+      <LoginForm />
+    </React.Suspense>
+  );
+}
+
+function LoginForm() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const sessionExpired = searchParams.get("expired") === "1";
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,6 +147,19 @@ export default function LoginPage() {
             >
               <AlertCircle className="w-4 h-4 shrink-0 text-[#C4644C] mt-0.5" />
               <span className="font-medium leading-tight">{error}</span>
+            </div>
+          )}
+
+          {/* Session expired — the API rejected the stored token */}
+          {sessionExpired && !error && (
+            <div
+              role="status"
+              className="mb-4 flex items-start gap-2.5 rounded-[8px] border border-amber-200 bg-amber-50/95 p-3 text-xs sm:text-sm text-amber-900 animate-in fade-in duration-150"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <span className="font-medium leading-tight">
+                Your session expired. Sign in again to continue where you left off.
+              </span>
             </div>
           )}
 

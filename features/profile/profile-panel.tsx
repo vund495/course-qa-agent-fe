@@ -8,6 +8,7 @@ import { PageContainer, PAGE_COLUMN } from "@/components/shared/PageShell";
 import { WorkspacePageHeader } from "@/components/shared/WorkspacePageHeader";
 import { useProfile } from "./profile-context";
 import { PasswordDialog } from "./password-dialog";
+import { ProfileSkillsSlot } from "./student-skills-section";
 import {
   initialsFor,
   isDisplayNameDirty,
@@ -275,6 +276,8 @@ export function ProfilePanel({ signOut }: { signOut: () => void }) {
           </div>
         </section>
       </div>
+
+        <ProfileSkillsSlot role={profile.role} />
       </div>
 
       <PasswordDialog

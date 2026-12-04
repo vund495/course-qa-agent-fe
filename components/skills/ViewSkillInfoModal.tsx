@@ -26,9 +26,15 @@ interface ViewSkillInfoModalProps {
 }
 
 const RUBRIC_LEVEL_MAP: Record<
-  SkillLevel,
+  string,
   { number: number; label: string }
 > = {
+  NO_EXPERIENCE: { number: 0, label: "No Experience" },
+  BASIC: { number: 1, label: "Basic" },
+  INTERMEDIATE: { number: 2, label: "Intermediate" },
+  ADVANCED: { number: 3, label: "Advanced" },
+  EXPERT: { number: 4, label: "Expert" },
+  // Backward compatibility aliases
   NOVICE: { number: 0, label: "No Experience" },
   BEGINNER: { number: 1, label: "Basic" },
   COMPETENT: { number: 2, label: "Intermediate" },
@@ -37,12 +43,25 @@ const RUBRIC_LEVEL_MAP: Record<
 };
 
 const ORDERED_LEVELS: SkillLevel[] = [
-  "NOVICE",
-  "BEGINNER",
-  "COMPETENT",
-  "PROFICIENT",
-  "MASTER",
+  "NO_EXPERIENCE",
+  "BASIC",
+  "INTERMEDIATE",
+  "ADVANCED",
+  "EXPERT",
 ];
+
+const LEVEL_FALLBACK: Record<string, string> = {
+  NO_EXPERIENCE: "NOVICE",
+  BASIC: "BEGINNER",
+  INTERMEDIATE: "COMPETENT",
+  ADVANCED: "PROFICIENT",
+  EXPERT: "MASTER",
+  NOVICE: "NO_EXPERIENCE",
+  BEGINNER: "BASIC",
+  COMPETENT: "INTERMEDIATE",
+  PROFICIENT: "ADVANCED",
+  MASTER: "EXPERT",
+};
 
 export function ViewSkillInfoModal({
   skill,
@@ -58,6 +77,13 @@ export function ViewSkillInfoModal({
   const [editingLevel, setEditingLevel] = React.useState<SkillLevel | null>(null);
   const [draftDesc, setDraftDesc] = React.useState("");
   const [savingRubric, setSavingRubric] = React.useState(false);
+  const [localRubrics, setLocalRubrics] = React.useState<SkillLevelRubric[]>([]);
+
+  // Editing state for skill description in info tab
+  const [isEditingDesc, setIsEditingDesc] = React.useState(false);
+  const [draftSkillDesc, setDraftSkillDesc] = React.useState("");
+  const [savingSkillDesc, setSavingSkillDesc] = React.useState(false);
+  const [localSkillDesc, setLocalSkillDesc] = React.useState("");
 
   // Reset tab when opening a new skill
   React.useEffect(() => {
@@ -65,22 +91,36 @@ export function ViewSkillInfoModal({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset modal state on open
       setActiveTab("info");
       setEditingLevel(null);
+      setIsEditingDesc(false);
+      setLocalRubrics(skill?.rubrics || []);
+      setLocalSkillDesc(skill?.description || "");
     }
-  }, [isOpen, skill?.id]);
+  }, [isOpen, skill]);
 
   if (!skill) return null;
 
-  const startEditRubric = (rubric: SkillLevelRubric) => {
-    setEditingLevel(rubric.level);
-    setDraftDesc(rubric.description);
+  const startEditRubric = (level: SkillLevel, rubric?: SkillLevelRubric) => {
+    setEditingLevel(level);
+    setDraftDesc(rubric?.description || "");
   };
 
   const handleSaveRubric = async () => {
     if (!editingLevel || !skill) return;
     try {
       setSavingRubric(true);
-      await skillApi.updateAdminRubric(skill.id, editingLevel, {
+      const updated = await skillApi.updateAdminRubric(skill.id, editingLevel, {
         description: draftDesc.trim(),
+      });
+      setLocalRubrics((prev) => {
+        const idx = prev.findIndex(
+          (r) => r.level === editingLevel || LEVEL_FALLBACK[r.level] === editingLevel,
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = updated;
+          return next;
+        }
+        return [...prev, updated];
       });
       toast.success("Rubric updated successfully");
       setEditingLevel(null);
@@ -92,13 +132,37 @@ export function ViewSkillInfoModal({
     }
   };
 
+  const handleSaveDescription = async () => {
+    if (!skill) return;
+    try {
+      setSavingSkillDesc(true);
+      await skillApi.updateAdminSkill(skill.id, {
+        description: draftSkillDesc.trim(),
+      });
+      setLocalSkillDesc(draftSkillDesc.trim());
+      setIsEditingDesc(false);
+      toast.success("Skill description updated successfully");
+      if (onRubricUpdated) onRubricUpdated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update description");
+    } finally {
+      setSavingSkillDesc(false);
+    }
+  };
+
   // Group rubrics by level
-  const rubricMap = new Map<SkillLevel, SkillLevelRubric>();
-  skill.rubrics?.forEach((r) => rubricMap.set(r.level, r));
+  const rubricMap = new Map<string, SkillLevelRubric>();
+  localRubrics.forEach((r) => {
+    rubricMap.set(r.level, r);
+    const alt = LEVEL_FALLBACK[r.level];
+    if (alt && !rubricMap.has(alt)) {
+      rubricMap.set(alt, r);
+    }
+  });
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl p-0 gap-0 overflow-hidden sm:max-w-4xl max-h-[90vh] flex flex-col">
+      <DialogContent className="max-w-6xl sm:max-w-6xl w-[95vw] h-[92vh] p-0 gap-0 overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 pt-6 pb-2 border-b border-slate-200 bg-white">
           <div className="flex items-center justify-between mb-4 pr-8">
@@ -171,18 +235,71 @@ export function ViewSkillInfoModal({
           {activeTab === "info" && (
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs">
-                <div className="mb-4 pb-3 border-b border-slate-100">
-                  <h3 className="text-lg font-heading font-bold text-slate-900">
-                    {skill.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Detailed Specification & Competency Description
-                  </p>
+                <div className="flex items-start justify-between mb-4 pb-3 border-b border-slate-100">
+                  <div>
+                    <h3 className="text-lg font-heading font-bold text-slate-900">
+                      {skill.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Detailed Specification & Competency Description
+                    </p>
+                  </div>
+                  {canEditRubric && !isEditingDesc && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setDraftSkillDesc(localSkillDesc);
+                        setIsEditingDesc(true);
+                      }}
+                      className="text-blue-600 border-blue-200 hover:bg-blue-50 text-xs h-7 flex items-center gap-1.5"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit Description</span>
+                    </Button>
+                  )}
                 </div>
 
-                <div className="text-[13.5px] text-slate-700 leading-relaxed whitespace-pre-line text-justify">
-                  {skill.description || "No detailed description provided for this skill."}
-                </div>
+                {isEditingDesc ? (
+                  <div className="space-y-3">
+                    <textarea
+                      rows={6}
+                      value={draftSkillDesc}
+                      onChange={(e) => setDraftSkillDesc(e.target.value)}
+                      placeholder="Write comprehensive competency description..."
+                      className="w-full text-xs p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white leading-relaxed text-slate-800"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsEditingDesc(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingSkillDesc}
+                        onClick={handleSaveDescription}
+                        className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5"
+                      >
+                        {savingSkillDesc ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Save className="w-3 h-3" />
+                        )}
+                        Save Description
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[13.5px] text-slate-700 leading-relaxed whitespace-pre-line text-justify">
+                    {localSkillDesc || "No detailed description provided for this skill."}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -210,14 +327,15 @@ export function ViewSkillInfoModal({
                         </h4>
                       </div>
 
-                      {canEditRubric && rubric && !isEditing && (
+                      {canEditRubric && !isEditing && (
                         <button
                           type="button"
-                          onClick={() => startEditRubric(rubric)}
-                          className="text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1"
+                          onClick={() => startEditRubric(level, rubric)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg border border-transparent hover:border-blue-200 transition-colors"
+                          title="Edit Criteria"
+                          aria-label="Edit Criteria"
                         >
-                          <Edit2 className="w-3 h-3" />
-                          Edit
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
@@ -229,10 +347,16 @@ export function ViewSkillInfoModal({
                             Rubric Criteria Description
                           </label>
                           <textarea
-                            rows={5}
+                            rows={3}
                             value={draftDesc}
+                            onInput={(e) => {
+                              const el = e.currentTarget;
+                              el.style.height = "auto";
+                              el.style.height = `${el.scrollHeight}px`;
+                            }}
                             onChange={(e) => setDraftDesc(e.target.value)}
-                            className="w-full text-xs p-2.5 border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white leading-relaxed"
+                            placeholder="Enter expected criteria and evaluation guidelines for this level..."
+                            className="w-full text-xs p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white leading-relaxed text-slate-800 overflow-hidden resize-none min-h-[90px]"
                           />
                         </div>
                         <div className="flex items-center justify-end gap-2">
@@ -262,8 +386,11 @@ export function ViewSkillInfoModal({
                       </div>
                     ) : (
                       <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line text-justify">
-                        {rubric?.description ||
-                          "No specific criteria described for this proficiency level."}
+                        {rubric?.description || (
+                          <span className="italic text-slate-400">
+                            No specific criteria described for this proficiency level. Click the edit icon to define.
+                          </span>
+                        )}
                       </p>
                     )}
                   </div>

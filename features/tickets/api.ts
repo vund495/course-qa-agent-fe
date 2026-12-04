@@ -1,5 +1,6 @@
 import { apiFetch, adminApi } from "@/lib/admin-api";
 import type { ChatMessageCitation } from "@/features/history/types";
+import { sessionExpiredError } from "@/lib/session-expired";
 
 export type Ticket = {
   id: string;
@@ -11,6 +12,7 @@ export type Ticket = {
   citations?: ChatMessageCitation[];
   source_message_id?: string | null;
   status: "OPEN" | "ANSWERED" | "RESOLVED" | "EXPIRED";
+  category?: string | null;
   created_at: string;
   escalated_to_id?: string | null;
   escalated_at?: string | null;
@@ -71,6 +73,15 @@ export type TicketList = {
   page_size: number;
 };
 
+/**
+ * Rows per page for the ticket inbox. The list rail is a fixed-height column,
+ * so a page of 10 fills roughly one and a half screens of that scroller — long
+ * enough to keep paging rare, short enough that nobody scrolls through 20 rows
+ * hunting for a ticket. Shared so the pager's fallback page count agrees with
+ * the request before the first response arrives.
+ */
+export const TICKET_LIST_PAGE_SIZE = 10;
+
 type TicketClassCounts = {
   class_id: string;
   class_code: string;
@@ -95,7 +106,7 @@ export function listTickets(input: {
 }): Promise<TicketList> {
   const query = new URLSearchParams({
     page: String(input.page ?? 1),
-    page_size: String(input.page_size ?? 20),
+    page_size: String(input.page_size ?? TICKET_LIST_PAGE_SIZE),
   });
   if (input.class_id) query.set("class_id", input.class_id);
   if (input.status) query.set("status", input.status);
@@ -111,7 +122,7 @@ export function listMyTickets(input: {
 }): Promise<TicketList> {
   const query = new URLSearchParams({
     page: String(input.page ?? 1),
-    page_size: String(input.page_size ?? 20),
+    page_size: String(input.page_size ?? TICKET_LIST_PAGE_SIZE),
   });
   if (input.class_id) query.set("class_id", input.class_id);
   if (input.status) query.set("status", input.status);
@@ -129,6 +140,7 @@ export function createTicket(input: {
   original_question?: string;
   agent_answer?: string;
   details?: string;
+  category?: string;
 }): Promise<Ticket> {
   return apiFetch<Ticket>("/api/tickets", {
     method: "POST",
@@ -136,9 +148,14 @@ export function createTicket(input: {
   });
 }
 
-export function createAnswerTicket(messageId: string, details: string): Promise<Ticket> {
+export function createAnswerTicket(messageId: string, details: string, category?: string): Promise<Ticket> {
+  const payload: Record<string, unknown> = { confirmed: true, details };
+  if (category) {
+    payload.category = category;
+  }
   return apiFetch<Ticket>(`/api/chat/messages/${messageId}/ticket`, {
-    method: "POST", body: JSON.stringify({ confirmed: true, details }),
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 
@@ -182,6 +199,7 @@ export async function uploadTicketAttachments(
     );
   }
   if (!res.ok) {
+    if (res.status === 401) throw sessionExpiredError();
     const body = await res.json().catch(() => ({}));
     throw new Error((body as { detail?: string }).detail ?? `Upload failed (${res.status})`);
   }
@@ -198,6 +216,7 @@ export async function fetchTicketAttachmentBlob(attachmentId: string): Promise<B
   const res = await fetch(`${API_URL}/api/tickets/attachments/${attachmentId}`, {
     headers: ticketMediaHeaders(),
   });
+  if (res.status === 401) throw sessionExpiredError();
   if (!res.ok) throw new Error(`Could not load the attachment (${res.status}).`);
   return res.blob();
 }

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import {
   GraduationCap,
@@ -448,7 +449,12 @@ export function AppSidebar({ role }: { role: Role }) {
               {showMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-                  <div className="absolute bottom-full left-4 mb-2 w-[calc(100%-2rem)] rounded-md border border-[#DADADA] bg-white py-1 shadow-sm z-50">
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.14, ease: "easeOut" }}
+                    className="absolute bottom-full left-4 mb-2 w-[calc(100%-2rem)] rounded-md border border-[#DADADA] bg-white py-1 shadow-sm z-50"
+                  >
                     <Link
                       href="/account"
                       className="block px-4 py-2 text-[12.5px] text-[#111111] hover:bg-[#F7F7F7]"
@@ -463,7 +469,7 @@ export function AppSidebar({ role }: { role: Role }) {
                     >
                       Log out
                     </button>
-                  </div>
+                  </motion.div>
                 </>
               )}
               <div className="flex items-center gap-3">

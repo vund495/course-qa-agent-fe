@@ -64,6 +64,146 @@ describe("MessageBubble curriculum footer", () => {
     expect(html).toContain("Web Docs");
     expect(html).not.toContain("Nguồn tài liệu");
   });
+
+  it("hides syllabus spreadsheet chips but keeps material and web citations", () => {
+    const html = render({
+      content: "Answer",
+      citations: [
+        {
+          index: 1,
+          kind: "curriculum",
+          title: "Syllabus_Fall.xlsx",
+          url: null,
+          snippet: "",
+          documentId: "doc-syllabus",
+          page: null,
+          indexes: [1],
+          highlights: [],
+        },
+        {
+          index: 2,
+          kind: "curriculum",
+          title: "Course Syllabus.pdf",
+          url: null,
+          snippet: "",
+          documentId: "doc-syllabus-pdf",
+          page: 1,
+          indexes: [2],
+          highlights: [],
+        },
+        dsa(3, 12, "Dsa.pdf > 1.1 Introduction"),
+        {
+          index: 4,
+          kind: "internet",
+          title: "Web Docs",
+          url: "https://example.com/docs",
+          snippet: "Web snippet",
+          documentId: null,
+          page: null,
+          indexes: [4],
+          highlights: [],
+        },
+        {
+          index: 5,
+          kind: "internet",
+          title: "Syllabus Notes",
+          url: "https://example.com/syllabus-notes",
+          snippet: "Web syllabus notes",
+          documentId: null,
+          page: null,
+          indexes: [5],
+          highlights: [],
+        },
+      ],
+    });
+
+    expect(html).not.toContain("Syllabus_Fall");
+    expect(html).not.toContain("Course Syllabus");
+    expect(html).not.toContain("[1]");
+    expect(html).not.toContain("[2]");
+    expect(html).toContain("Course Materials");
+    expect(html).toContain("1.1 Introduction");
+    expect(html).toContain("[3]");
+    expect(html).toContain("Web Sources");
+    expect(html).toContain("Web Docs");
+    expect(html).toContain("Syllabus Notes");
+    expect(html).toContain("[4]");
+    expect(html).toContain("[5]");
+  });
+
+  it("keeps a syllabus spreadsheet visible when its URL wins before the syllabus route", () => {
+    const html = render({
+      content: "Answer",
+      citations: [
+        {
+          index: 1,
+          kind: "curriculum",
+          title: "Syllabus.xlsx",
+          url: "https://example.com/syllabus.xlsx",
+          snippet: "",
+          documentId: "doc-syllabus-url",
+          page: null,
+          indexes: [1],
+          highlights: [],
+        },
+        {
+          index: 2,
+          kind: "curriculum",
+          title: "Syllabus_NoUrl.xlsx",
+          url: null,
+          snippet: "",
+          documentId: "doc-syllabus-nourl",
+          page: null,
+          indexes: [2],
+          highlights: [],
+        },
+        dsa(3, 12, "Dsa.pdf > 1.1 Introduction"),
+        {
+          index: 4,
+          kind: "internet",
+          title: "Web Docs",
+          url: "https://example.com/docs",
+          snippet: "Web snippet",
+          documentId: null,
+          page: null,
+          indexes: [4],
+          highlights: [],
+        },
+      ],
+    });
+
+    // The URL branch wins in CitationChip, so this chip must stay visible.
+    expect(html).toContain("Syllabus");
+    expect(html).not.toContain("Syllabus_NoUrl");
+    expect(html).toContain("Course Materials");
+    expect(html).toContain("1.1 Introduction");
+    expect(html).toContain("Web Sources");
+    expect(html).toContain("Web Docs");
+  });
+
+  it("renders no empty citation section when only syllabus chips exist", () => {
+    const html = render({
+      content: "Answer",
+      citations: [
+        {
+          index: 1,
+          kind: "curriculum",
+          title: "Syllabus_Fall.xlsx",
+          url: null,
+          snippet: "",
+          documentId: "doc-syllabus",
+          page: null,
+          indexes: [1],
+          highlights: [],
+        },
+      ],
+    });
+
+    expect(html).not.toContain("Syllabus_Fall");
+    expect(html).not.toContain("Course Materials");
+    expect(html).not.toContain("Web Sources");
+    expect(html).not.toContain("border-t border-[#F0F0F0]");
+  });
 });
 
 describe("MessageBubble error retry", () => {

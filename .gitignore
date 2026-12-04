@@ -47,3 +47,6 @@ Thumbs.db
 
 # impeccable skill artifacts (design detector/critique working dir)
 .impeccable/
+
+# graphify knowledge graph artifacts
+graphify-out/

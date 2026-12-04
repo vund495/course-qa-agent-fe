@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { DuplicateUploads } from "./duplicate-uploads";
 import {
   CheckCircle2,
   ChevronDown,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { ChatMarkdown } from "@/features/chat/chat-markdown";
 import { ClassPageHeader } from "@/components/shared/ClassPageHeader";
+import { SkeletonLine } from "@/components/shared/page-skeleton";
 import { SyllabusRow, SyllabusTable } from "@/components/shared/SyllabusTable";
 import { Button } from "@/components/ui/button";
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
@@ -21,6 +23,7 @@ import {
   fetchTeacherSyllabus,
   uploadDocuments,
   type DocumentItem,
+  type UploadOutcome,
   type DocumentStatus,
   type SyllabusMaterial,
   type TeacherSyllabus,
@@ -64,6 +67,7 @@ export function SyllabusUnitMaterials({
   onChanged?: (source: string) => void;
   embedded?: boolean;
 }) {
+  const [duplicates, setDuplicates] = React.useState<UploadOutcome[]>([]);
   const [syllabus, setSyllabus] = React.useState<TeacherSyllabus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -170,6 +174,7 @@ export function SyllabusUnitMaterials({
       return;
     }
     setUploadingUnit(unitNumber);
+    setDuplicates([]);
     setUploadError(null);
     setUploadNote(null);
     let added: DocumentItem[] = [];
@@ -178,9 +183,10 @@ export function SyllabusUnitMaterials({
         syllabusDocumentId: syllabus.documentId,
         unitNumber,
       });
+      setDuplicates(outcomes.filter((outcome) => outcome.duplicate));
       const failed = outcomes.filter((outcome) => outcome.error !== null);
       added = outcomes
-        .filter((outcome) => outcome.error === null && outcome.item)
+        .filter((outcome) => !outcome.duplicate && outcome.error === null && outcome.item)
         .map((outcome) => outcome.item as DocumentItem);
 
       if (failed.length > 0) {
@@ -239,13 +245,28 @@ export function SyllabusUnitMaterials({
 
   if (loading && !syllabus) {
     return (
-      <section className="mt-8 space-y-3" aria-labelledby="syllabus-units-heading">
-        <h2 id="syllabus-units-heading" className="text-[15px] font-bold text-[#111111]">
-          Syllabus units
-        </h2>
-        <p className="flex items-center gap-2 rounded-lg border border-[#DADADA] bg-white px-4 py-6 text-[13px] text-[#5A5A5A]">
-          <LoaderCircle className="size-4 animate-spin" /> Loading draft syllabus.
-        </p>
+      <section className="mt-8 space-y-3" aria-labelledby="syllabus-units-heading" role="status" aria-label="Loading syllabus">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonLine className="h-6 w-40" />
+            <SkeletonLine className="h-3.5 w-64" />
+          </div>
+          <SkeletonLine className="h-9 w-48 rounded-md" />
+        </div>
+        <div className="divide-y divide-[#DADADA] overflow-hidden rounded-lg border border-[#DADADA] bg-white">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <SkeletonLine className="h-7 w-9 shrink-0 rounded" />
+                <div className="space-y-2">
+                  <SkeletonLine className="h-4 w-56" />
+                  <SkeletonLine className="h-3 w-80" />
+                </div>
+              </div>
+              <SkeletonLine className="h-4 w-24 shrink-0" />
+            </div>
+          ))}
+        </div>
       </section>
     );
   }
@@ -281,6 +302,7 @@ export function SyllabusUnitMaterials({
           {error}
         </p>
       )}
+      <DuplicateUploads outcomes={duplicates} />
       {uploadError && (
         <p role="alert" className="rounded-lg border border-[#DFB2A6] bg-[#FBF1EE] px-4 py-3 text-[13px] text-[#9D4C38]">
           {uploadError}
@@ -326,7 +348,7 @@ export function SyllabusUnitMaterials({
             ) : (
               <Plus className="size-3.5" />
             )}
-            + Add materials
+            Add materials
           </button>
           <input
             ref={(node) => {

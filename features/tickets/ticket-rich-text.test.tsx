@@ -20,4 +20,41 @@ describe("TicketMessageText", () => {
     expect(html).not.toContain("href=");
     expect(html).toContain("javascript:alert(1)");
   });
+
+  it("renders nested marks so formats can be combined", () => {
+    const boldItalic = renderToStaticMarkup(
+      <TicketMessageText text="***bold italic***" />,
+    );
+    expect(boldItalic).toContain("<strong><em>bold italic</em></strong>");
+
+    const boldHighlight = renderToStaticMarkup(
+      <TicketMessageText text="**==bold highlight==**" />,
+    );
+    expect(boldHighlight).toContain("<strong><mark");
+    expect(boldHighlight).toContain("bold highlight");
+    expect(boldHighlight).toContain("</mark></strong>");
+  });
+
+  it("renders bold that wraps an italic run", () => {
+    const html = renderToStaticMarkup(
+      <TicketMessageText text="**bold and *italic***" />,
+    );
+    expect(html).toContain("<strong>bold and <em>italic</em></strong>");
+  });
+
+  it("renders highlight and keeps code spans literal", () => {
+    const html = renderToStaticMarkup(
+      <TicketMessageText text="==important== and `**raw**`" />,
+    );
+    expect(html).toContain("<mark");
+    expect(html).toContain("important");
+    expect(html).toContain("**raw**");
+    expect(html).not.toContain("<strong>raw</strong>");
+  });
+
+  it("keeps unclosed markers as literal text", () => {
+    const html = renderToStaticMarkup(<TicketMessageText text="**not closed" />);
+    expect(html).toContain("**not closed");
+    expect(html).not.toContain("<strong>");
+  });
 });

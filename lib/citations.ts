@@ -266,17 +266,17 @@ function escapeInlineLabel(value: string): string {
 const PAGE_ONLY_LOCATOR =
   String.raw`\(\s*(?:Page|Trang)\s+\d+(?:\s*[-–—]\s*\d+)?\s*\)[ \t]*`;
 const MARKER_GROUP = new RegExp(
-  `(?:${PAGE_ONLY_LOCATOR})?(?:\\[\\d+(?:\\s*,\\s*\\d+)*\\])+`,
+  `([ \\t]*)(?:${PAGE_ONLY_LOCATOR})?(?:\\[\\d+(?:\\s*,\\s*\\d+)*\\])+`,
   "gi",
 );
 const PAGE_LOCATOR_PREFIX = new RegExp(`^${PAGE_ONLY_LOCATOR}`, "i");
 
 /**
- * Replace LLM citation markers (`[1]`, `[1][2]`) with readable source locators.
- * Curriculum markers become section/page links so ChatMarkdown can render an
- * accessible inline citation button; web labels keep their existing italic text.
- * Fenced/inline code is left untouched, and markers without a matching citation
- * keep their raw form.
+ * Strip LLM citation markers (`[1]`, `[1][2]`) from the answer body.
+ * Curriculum markers are dropped entirely - the citation chips rendered under
+ * the answer already carry the source, so repeating it inline is noise. Web
+ * labels keep their existing italic text. Fenced/inline code is left untouched,
+ * and markers without a matching citation keep their raw form.
  */
 export function formatInlineCitations(content: string, citations: ChatCitation[]): string {
   if (citations.length === 0 || !content.includes('[')) return content;
@@ -295,16 +295,13 @@ export function formatInlineCitations(content: string, citations: ChatCitation[]
     .map((segment, index) => {
       if (index % 2 === 1) return segment;
 
-      return segment.replace(MARKER_GROUP, (match) => {
-        const pagePrefix = match.match(PAGE_LOCATOR_PREFIX)?.[0] ?? "";
-        const markerText = pagePrefix ? match.slice(pagePrefix.length) : match;
-        const rendered: string[] = [];
+      return segment.replace(MARKER_GROUP, (match, leading: string) => {
+        const rest = match.slice(leading.length);
+        const pagePrefix = rest.match(PAGE_LOCATOR_PREFIX)?.[0] ?? "";
+        const markerText = pagePrefix ? rest.slice(pagePrefix.length) : rest;
         const webLabels: string[] = [];
         const missing: number[] = [];
         const seen = new Set<number>();
-        const seenCitations = new Set<ChatCitation>();
-        let hasCurriculum = false;
-        let hasCanonicalPage = false;
 
         for (const raw of markerText.match(/\d+/g) ?? []) {
           const marker = Number(raw);
@@ -315,32 +312,15 @@ export function formatInlineCitations(content: string, citations: ChatCitation[]
             missing.push(marker);
             continue;
           }
-          if (citation.kind === 'curriculum') {
-            hasCurriculum = true;
-            if (citationPageText(citation)) hasCanonicalPage = true;
-            if (seenCitations.has(citation)) continue;
-            seenCitations.add(citation);
-            const label = escapeInlineLabel(
-              citationShortInlineLabel(citation, marker),
-            );
-            rendered.push(`[${label}](#citation-${marker})`);
-          } else {
-            const label = escapeInlineLabel(citationInlineLabel(citation));
-            webLabels.push(label);
-            rendered.push(`*(${label})*`);
-          }
+          if (citation.kind === 'curriculum') continue;
+          webLabels.push(escapeInlineLabel(citationInlineLabel(citation)));
         }
 
-        const keptPagePrefix = pagePrefix && !hasCanonicalPage ? pagePrefix : "";
         const leftovers = missing.map((marker) => `[${marker}]`).join('');
-        if (rendered.length === 0) {
-          return pagePrefix ? `${pagePrefix}${leftovers}` : leftovers || match;
+        if (webLabels.length === 0) {
+          return leftovers ? `${leading}${leftovers}` : '';
         }
-
-        const label = hasCurriculum
-          ? `(${rendered.join('; ')})`
-          : `*(${webLabels.join('; ')})*`;
-        return `${keptPagePrefix}${label}${leftovers}`;
+        return `${leading}${pagePrefix}*(${webLabels.join('; ')})*${leftovers}`;
       });
     })
     .join('');

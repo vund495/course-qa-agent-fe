@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { adminApi, type EmailStats, type ImportBatch } from "@/lib/admin-api";
 import { PageContainer } from "@/components/shared/PageShell";
 import { WorkspacePageHeader } from "@/components/shared/WorkspacePageHeader";
+import { SkeletonRows } from "@/components/shared/page-skeleton";
 
 type Notice = {
   id: string;
@@ -163,8 +164,8 @@ export default function AdminHomePage() {
       </div>
 
       {loading ? (
-        <div className="bg-white border border-[#DADADA] rounded-lg p-8 text-center text-[#5A5A5A] text-[13px]">
-          Loading updates...
+        <div className="bg-white border border-[#DADADA] rounded-lg overflow-hidden">
+          <SkeletonRows rows={5} columns={3} />
         </div>
       ) : error ? (
         <div className="bg-white border border-[#DADADA] rounded-lg p-8 text-center text-[13px]">

@@ -27,10 +27,9 @@ const citation: ChatCitation = {
   highlights: ["Passage"],
 };
 
-describe("inline curriculum citation", () => {
+describe("curriculum citation chip", () => {
   let host: HTMLDivElement;
   let root: Root;
-  let viewer: { opener: unknown; location: { href: string }; close: () => void };
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -38,25 +37,13 @@ describe("inline curriculum citation", () => {
     localStorage.clear();
     localStorage.setItem(AUTH_TOKEN_KEY, "token-1");
 
-    viewer = { opener: null, location: { href: "" }, close: vi.fn() };
-    vi.spyOn(window, "open").mockReturnValue(viewer as unknown as Window);
-    fetchMock = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      headers: new Headers(),
-      blob: async () => new Blob(["%PDF-1.7"], { type: "application/pdf" }),
-      json: async () => ({}),
-    }));
+    vi.spyOn(window, "open").mockReturnValue({
+      opener: null,
+      location: { href: "" },
+      close: vi.fn(),
+    } as unknown as Window);
+    fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-
-    Object.defineProperty(URL, "createObjectURL", {
-      configurable: true,
-      value: vi.fn(() => "blob:cited-pdf"),
-    });
-    Object.defineProperty(URL, "revokeObjectURL", {
-      configurable: true,
-      value: vi.fn(),
-    });
 
     host = document.createElement("div");
     document.body.append(host);
@@ -71,39 +58,7 @@ describe("inline curriculum citation", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows a short real-metadata label and keeps the full name in the tooltip", async () => {
-    await act(async () => {
-      root.render(<CitationChip citation={citation} variant="inline" marker={1} />);
-    });
-
-    const button = host.querySelector("button");
-    expect(button).not.toBeNull();
-    expect(button?.textContent).toBe("Dsa · Mục 1.1 · Trang 12");
-    expect(button?.getAttribute("aria-label")).toBe(
-      "Dsa · Mục 1.1 · Trang 12",
-    );
-    expect(button?.getAttribute("title")).toContain("Dsa.pdf");
-    expect(button?.getAttribute("title")).toContain("1.1 Introduction");
-    expect(button?.getAttribute("title")).toContain("Trang 12");
-
-    await act(async () => {
-      button?.click();
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(String(url)).toBe("http://localhost:8000/api/chat/sources/doc-1");
-    expect(init.method).toBeUndefined();
-    expect(init.body).toBeUndefined();
-    expect(init.headers).toMatchObject({ Authorization: "Bearer token-1" });
-    expect(fetchMock.mock.calls.some(([calledUrl]) => String(calledUrl).includes("/highlight"))).toBe(false);
-
-    await vi.waitFor(() =>
-      expect(viewer.location.href).toBe("blob:cited-pdf#page=12"),
-    );
-  });
-
-  it("opens the class syllabus for a syllabus inline citation without fetching", async () => {
+  it("opens the class syllabus for a syllabus citation without fetching", async () => {
     const syllabusCitation: ChatCitation = {
       ...citation,
       title: "Class Syllabus.pdf",
@@ -114,7 +69,7 @@ describe("inline curriculum citation", () => {
     };
 
     await act(async () => {
-      root.render(<CitationChip citation={syllabusCitation} variant="inline" />);
+      root.render(<CitationChip citation={syllabusCitation} />);
     });
 
     const button = host.querySelector("button");

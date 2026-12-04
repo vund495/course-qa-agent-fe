@@ -4,6 +4,7 @@
  */
 
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
+import { sessionExpiredError } from "@/lib/session-expired";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -178,6 +179,7 @@ function token(): string | null {
 }
 
 export async function responseError(response: Response): Promise<Error & { detail?: unknown }> {
+  if (response.status === 401) return sessionExpiredError();
   const body = await response.json().catch(() => ({}));
   const detail = (body as { detail?: unknown }).detail;
   const message =

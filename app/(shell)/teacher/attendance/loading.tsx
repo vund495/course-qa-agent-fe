@@ -1,5 +1,5 @@
-import { LoadingScreen } from "@/components/shared/LoadingScreen";
+import { AttendancePageSkeleton } from "@/features/attendance/attendance-page-skeleton";
 
 export default function Loading() {
-  return <LoadingScreen label="Loading..." />;
+  return <AttendancePageSkeleton />;
 }

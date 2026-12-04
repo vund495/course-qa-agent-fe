@@ -192,3 +192,15 @@ Three derived checks follow:
 3. Submitting with a short cell shows the cell names and the shortfall, and
    does not call the API.
 4. A fully fillable selection generates exactly as before.
+
+---
+
+## 7. Refactoring Summary (AI-149)
+
+| Scope | Changes |
+|---|---|
+| **Modal UI** | Renamed header & action to "Generate Quiz"; simplified quota and distribution controls. |
+| **Workflow Separation** | Removed direct "Add Question" from Question Bank; kept legacy add dropdown in Quiz editor. |
+| **Skill Starring** | Added `FacetedStarIcon` in skill tables and `SkillRecommendationsModal` for prioritized curriculum skills. |
+| **Taxonomy Display** | Standardized level 0 to "No Experience"; replaced internal codes with readable labels. |
+| **Code Quality** | Cleaned unused imports and variables; 0 ESLint errors/warnings, 100% Vitest pass. |

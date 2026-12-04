@@ -89,7 +89,7 @@ function installFetch() {
       if (value.includes("status=processing")) {
         return response({ items: [], total: 0, page: 1, page_size: 1 });
       }
-      if ((init?.method ?? "GET") === "POST" && value.endsWith("/api/documents/")) {
+      if ((init?.method ?? "GET") === "POST" && value.endsWith("/api/documents/?replace=true")) {
         replacementPosts += 1;
         return response({
           uploaded: [{ file_name: "material.pdf", document: currentRows[0], error: null }],
@@ -228,6 +228,19 @@ describe("ClassMaterials action visibility", () => {
     expect(labels).toContain("Download");
     expect(labels).toContain("Replace");
     expect(labels).toContain("Delete");
+  });
+
+  it("requests a new version when the teacher selects Replace", async () => {
+    currentRows = [row("indexed", { id: "material-1" })];
+    await render(root!, <ClassMaterials classId="class-1" />);
+    await click(findButton(container, "Replace"));
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Choose a replacement file"]')!;
+    const file = new File(["revision"], " Material.PDF ", { type: "application/pdf" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(replacementPosts).toBe(1);
   });
 
   it("blocks a replacement picker if the document is no longer indexed", async () => {

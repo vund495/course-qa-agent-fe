@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, RefreshCw } from "lucide-react";
 import { AppSelect, type AppSelectOption } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
-import { PAGE_COLUMN, PageContainer } from "@/components/shared/PageShell";
+import { PageContainer } from "@/components/shared/PageShell";
+import { AttendancePageSkeleton } from "@/features/attendance/attendance-page-skeleton";
 import { TeacherAttendanceWorkspace } from "@/features/attendance/teacher-attendance-workspace";
 import { studentApi, type StudentClass } from "@/lib/student-api";
 
@@ -24,26 +25,30 @@ export function TeacherAttendancePage() {
       setError(null);
       const rows = await studentApi.classes();
       setClasses(rows);
-      const nextClassId = rows.some((item) => item.id === requestedClassId)
-        ? requestedClassId
-        : rows[0]?.id ?? "";
-      setSelectedClassId(nextClassId);
-      if (nextClassId && nextClassId !== requestedClassId) {
-        router.replace(`/teacher/attendance?classId=${encodeURIComponent(nextClassId)}`, {
-          scroll: false,
-        });
-      }
+      setSelectedClassId((current) => {
+        if (current && rows.some((item) => item.id === current)) return current;
+        return rows[0]?.id ?? "";
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load your classes.");
     } finally {
       setLoading(false);
     }
-  }, [requestedClassId, router]);
+  }, []);
 
   React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load assigned classes when the route or requested class changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load assigned classes once on mount.
     void loadClasses();
   }, [loadClasses]);
+
+  // Honour a classId arriving from a link without refetching the class list —
+  // refetching here used to re-enter the loading state and flash the skeleton.
+  React.useEffect(() => {
+    if (!requestedClassId) return;
+    if (!classes.some((item) => item.id === requestedClassId)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync selection to the URL.
+    setSelectedClassId(requestedClassId);
+  }, [requestedClassId, classes]);
 
   const options: AppSelectOption[] = classes.map((item) => ({
     value: item.id,
@@ -74,11 +79,7 @@ export function TeacherAttendancePage() {
   );
 
   if (loading) {
-    return (
-      <div className={PAGE_COLUMN} role="status" aria-label="Loading classes">
-        <div className="h-32 animate-pulse rounded-xl border border-[#DADADA] bg-white" />
-      </div>
-    );
+    return <AttendancePageSkeleton />;
   }
 
   if (error) {

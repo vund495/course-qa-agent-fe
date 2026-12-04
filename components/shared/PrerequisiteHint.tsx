@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 type Prerequisite = {
@@ -94,11 +95,14 @@ export function PrerequisiteHint({ items, className }: PrerequisiteHintProps) {
       {open &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
+          <motion.div
             ref={panelRef}
             id={panelId}
             role="tooltip"
             style={{ top: -9999, left: -9999 }}
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.13, ease: "easeOut" }}
             className="pointer-events-none fixed z-[70] w-max max-w-[calc(100vw-16px)] rounded-xl border border-[#DADADA] bg-white px-3.5 py-3 shadow-[0_18px_44px_-16px_rgba(17,17,17,0.28)] sm:max-w-[320px]"
           >
             <p className="text-[10.5px] font-semibold tracking-[0.08em] text-[#8A8A8A] uppercase">
@@ -122,7 +126,7 @@ export function PrerequisiteHint({ items, className }: PrerequisiteHintProps) {
                 </li>
               ))}
             </ul>
-          </div>,
+          </motion.div>,
           document.body
         )}
     </>

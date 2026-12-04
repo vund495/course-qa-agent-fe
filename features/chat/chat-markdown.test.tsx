@@ -27,7 +27,7 @@ function citation(overrides: Partial<ChatCitation> = {}): ChatCitation {
 }
 
 describe("ChatMarkdown inline citations", () => {
-  it("renders a short real-metadata label with the full source in its tooltip", () => {
+  it("strips curriculum markers instead of repeating the source inline", () => {
     const html = renderToStaticMarkup(
       React.createElement(ChatMarkdown, {
         content: "A fact [1].",
@@ -35,15 +35,11 @@ describe("ChatMarkdown inline citations", () => {
       }),
     );
 
-    expect(html).toContain(">Dsa · Mục 1.1 · Trang 12<");
-    expect(html).toContain("Dsa.pdf");
-    expect(html).toContain("1.1 Introduction");
-    expect(html).toContain("Trang 12");
-    expect(html).not.toContain("<u>");
-    expect(html).not.toContain("<i>");
-    expect(html).toContain("<button");
-    expect(html).not.toContain("<em");
-    expect(html).not.toContain("<strong");
+    expect(html).toContain("A fact.");
+    expect(html).not.toContain("Trang 12");
+    expect(html).not.toContain("Dsa.pdf");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("#citation-1");
   });
 
   it("keeps web citation labels and does not turn them into source buttons", () => {

@@ -11,7 +11,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { AUTH_ROLE_KEY } from "@/components/ui/nav-config";
 import { Reveal, SkeletonLine } from "@/components/shared/page-skeleton";
 import { Pagination } from "@/components/ui/pagination";
-import { paginate } from "@/lib/pagination";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
 
 export default function ClassMembersPage() {
   const params = useParams();
@@ -222,7 +222,7 @@ export default function ClassMembersPage() {
 
       {loading ? (
           <MembersTable toolbar={null}>
-          {[0, 1, 2, 3, 4].map((i) => (
+          {Array.from({ length: PAGE_SIZE }, (_, i) => (
             <tr key={i}>
               <td className="py-3 px-4">
                 <div className="flex items-center gap-3">

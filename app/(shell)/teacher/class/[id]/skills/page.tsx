@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import {
   Skill,
   SkillTreeGroup,
+  SkillRecommendation,
   skillApi,
 } from "@/lib/skill-api";
 import {
@@ -18,6 +19,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { ClassPageHeader } from "@/components/shared/ClassPageHeader";
+import { SkeletonRows } from "@/components/shared/page-skeleton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +32,9 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { ViewSkillInfoModal } from "@/components/skills/ViewSkillInfoModal";
+import { FacetedStarIcon } from "@/components/skills/FacetedStarIcon";
+import { SkillRecommendationsModal } from "@/components/skills/SkillRecommendationsModal";
+import { TeacherSkillMatrix } from "@/features/skills/teacher-skill-matrix";
 
 export default function TeacherClassSkillsPage() {
   const params = useParams();
@@ -37,12 +42,21 @@ export default function TeacherClassSkillsPage() {
 
   // Class Assigned Skills State
   const [skills, setSkills] = React.useState<Skill[]>([]);
+  const [matrixVersion, setMatrixVersion] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   // Search & Filter on Main Table
   const [search, setSearch] = React.useState("");
   const [selectedDomainFilter, setSelectedDomainFilter] = React.useState<string>("ALL");
+  const [filterStarredOnly, setFilterStarredOnly] = React.useState(false);
+
+  // Recommendations Modal State
+  const [isRecommendationsOpen, setIsRecommendationsOpen] = React.useState(false);
+  const [recommendations, setRecommendations] = React.useState<SkillRecommendation[]>([]);
+  const [loadingRecommendations, setLoadingRecommendations] = React.useState(false);
+  const [recommendationsError, setRecommendationsError] = React.useState<string | null>(null);
+  const [acceptingAllRecs, setAcceptingAllRecs] = React.useState(false);
 
   // Full Skill Information Modal State
   const [modalSkill, setModalSkill] = React.useState<Skill | null>(null);
@@ -152,6 +166,7 @@ export default function TeacherClassSkillsPage() {
       setAssigningLoading(true);
       const updated = await skillApi.assignSkillsToClass(classId, Array.from(selectedCatalogIds));
       setSkills(updated);
+      setMatrixVersion((value) => value + 1);
       toast.success(`Added ${selectedCatalogIds.size} skill(s) to this class`);
       setIsCatalogOpen(false);
     } catch (err) {
@@ -170,10 +185,93 @@ export default function TeacherClassSkillsPage() {
       toast.success(`Removed "${skillToUnassign.name}" from class`);
       setSkillToUnassign(null);
       await fetchClassSkills();
+      setMatrixVersion((value) => value + 1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove skill");
     } finally {
       setUnassigningLoading(false);
+    }
+  };
+
+  // Toggle Core Star for a Class Skill
+  const handleToggleStar = async (skill: Skill) => {
+    const newStarred = !skill.is_starred;
+    setSkills((prev) =>
+      prev.map((s) => (s.id === skill.id ? { ...s, is_starred: newStarred } : s))
+    );
+    try {
+      await skillApi.toggleSkillStar(classId, skill.id, newStarred);
+      toast.success(
+        newStarred
+          ? `Marked "${skill.name}" as course core skill`
+          : `Unmarked "${skill.name}" as core skill`
+      );
+    } catch (err) {
+      setSkills((prev) =>
+        prev.map((s) => (s.id === skill.id ? { ...s, is_starred: !newStarred } : s))
+      );
+      toast.error(err instanceof Error ? err.message : "Failed to update core status");
+    }
+  };
+
+  // Fetch & Open AI Recommendations
+  const handleOpenRecommendations = async () => {
+    setIsRecommendationsOpen(true);
+    try {
+      setLoadingRecommendations(true);
+      setRecommendationsError(null);
+      const recs = await skillApi.getSkillRecommendations(classId);
+      const assignedIds = new Set(skills.map((s) => s.id));
+      setRecommendations(recs.filter((r) => !assignedIds.has(r.skill_id)));
+    } catch (err) {
+      setRecommendationsError(
+        err instanceof Error ? err.message : "Failed to load skill recommendations"
+      );
+    } finally {
+      setLoadingRecommendations(false);
+    }
+  };
+
+  // Add & Star recommendation -> Immediately remove from modal list
+  const handleModalToggleStar = async (skillId: string) => {
+    const targetRec = recommendations.find((r) => r.skill_id === skillId);
+    const targetName = targetRec?.skill_name || "Skill";
+
+    // Optimistically remove from recommendations list (now added to class)
+    setRecommendations((prev) => prev.filter((r) => r.skill_id !== skillId));
+
+    try {
+      await skillApi.toggleSkillStar(classId, skillId, true);
+      await fetchClassSkills();
+      toast.success(`Added "${targetName}" as course core skill`);
+    } catch (err) {
+      // Revert if failed
+      if (targetRec) {
+        setRecommendations((prev) => [...prev, targetRec]);
+      }
+      toast.error(err instanceof Error ? err.message : "Failed to add skill");
+    }
+  };
+
+  // Mark all recommendations as core -> Add all and clear recommendations
+  const handleAcceptAllRecommendations = async () => {
+    if (recommendations.length === 0) return;
+    const toAdd = [...recommendations];
+    try {
+      setAcceptingAllRecs(true);
+      for (const rec of toAdd) {
+        await skillApi.toggleSkillStar(classId, rec.skill_id, true);
+      }
+      toast.success(`Added ${toAdd.length} skills as course core competencies`);
+      setRecommendations([]);
+      await fetchClassSkills();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add all recommendations");
+      const recs = await skillApi.getSkillRecommendations(classId);
+      const assignedIds = new Set(skills.map((s) => s.id));
+      setRecommendations(recs.filter((r) => !assignedIds.has(r.skill_id)));
+    } finally {
+      setAcceptingAllRecs(false);
     }
   };
 
@@ -190,6 +288,8 @@ export default function TeacherClassSkillsPage() {
   const filteredSkills = React.useMemo(() => {
     const term = search.trim().toLowerCase();
     const list = skills.filter((s) => {
+      if (filterStarredOnly && !s.is_starred) return false;
+
       const matchesDomain =
         selectedDomainFilter === "ALL" || s.domain === selectedDomainFilter;
       if (!matchesDomain) return false;
@@ -214,7 +314,7 @@ export default function TeacherClassSkillsPage() {
       }
       return (a.display_id || "").localeCompare(b.display_id || "");
     });
-  }, [skills, search, selectedDomainFilter]);
+  }, [skills, search, selectedDomainFilter, filterStarredOnly]);
 
   // Filter Catalog Groups by Search in Add Skill Modal
   const filteredCatalogGroups = React.useMemo(() => {
@@ -253,13 +353,23 @@ export default function TeacherClassSkillsPage() {
         title="Class Skills & Competencies"
         subtitle="Manage the standardized competencies assigned to this course for question classification and evaluation."
         actions={
-          <Button
-            onClick={handleOpenCatalog}
-            className="flex items-center gap-1.5 bg-[#111111] hover:bg-black text-white text-xs px-3.5 py-2 font-semibold shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Skill</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleOpenRecommendations}
+              className="flex items-center gap-1.5 border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-amber-900 text-xs px-3.5 py-2 font-semibold shadow-xs"
+            >
+              <FacetedStarIcon active size={15} />
+              <span>AI Recommendations</span>
+            </Button>
+            <Button
+              onClick={handleOpenCatalog}
+              className="flex items-center gap-1.5 bg-[#111111] hover:bg-black text-white text-xs px-3.5 py-2 font-semibold shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Skill</span>
+            </Button>
+          </div>
         }
       />
 
@@ -292,7 +402,34 @@ export default function TeacherClassSkillsPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Core / All segmented toggle */}
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+              <button
+                type="button"
+                onClick={() => setFilterStarredOnly(false)}
+                className={`px-2.5 py-1 rounded-md transition-all ${
+                  !filterStarredOnly
+                    ? "bg-white text-slate-900 shadow-xs font-semibold"
+                    : "text-slate-600 hover:text-slate-900 font-medium"
+                }`}
+              >
+                All ({skills.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStarredOnly(true)}
+                className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all ${
+                  filterStarredOnly
+                    ? "bg-white text-amber-900 shadow-xs font-semibold"
+                    : "text-slate-600 hover:text-slate-900 font-medium"
+                }`}
+              >
+                <FacetedStarIcon active={filterStarredOnly} size={14} />
+                <span>Core Only ({skills.filter((s) => s.is_starred).length})</span>
+              </button>
+            </div>
+
             {domainOptions.length > 1 && (
               <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-700 shadow-xs">
                 <Filter className="w-3.5 h-3.5 text-slate-400" />
@@ -312,7 +449,7 @@ export default function TeacherClassSkillsPage() {
               </div>
             )}
             <span className="text-xs text-slate-500 font-medium">
-              Total: <strong>{filteredSkills.length}</strong> skills
+              Showing: <strong>{filteredSkills.length}</strong> skills
             </span>
           </div>
         </div>
@@ -320,23 +457,24 @@ export default function TeacherClassSkillsPage() {
         {/* Assigned Skills Table matching Admin Sub-Skills Layout */}
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
           {loading ? (
-            <div className="p-12 text-center text-slate-500 flex items-center justify-center gap-2 text-xs">
-              <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-              Loading class skills...
-            </div>
+            <SkeletonRows rows={6} columns={4} />
           ) : filteredSkills.length === 0 ? (
             <div className="p-12 text-center">
               <h3 className="text-sm font-semibold text-slate-900 mb-1">
-                {search || selectedDomainFilter !== "ALL"
+                {filterStarredOnly
+                  ? "No core skills marked yet"
+                  : search || selectedDomainFilter !== "ALL"
                   ? "No matching skills found"
                   : "No skills added to this class yet"}
               </h3>
               <p className="text-xs text-slate-500 mb-4 max-w-md mx-auto">
-                {search || selectedDomainFilter !== "ALL"
+                {filterStarredOnly
+                  ? "Mark skills as Core using the star icon, or check AI Recommendations for course-aligned suggestions."
+                  : search || selectedDomainFilter !== "ALL"
                   ? "Try adjusting your search query or domain filter."
                   : "Choose standardized skills from the catalog to configure competencies and evaluation rubrics for this class."}
               </p>
-              {!search && selectedDomainFilter === "ALL" && (
+              {!search && selectedDomainFilter === "ALL" && !filterStarredOnly && (
                 <Button
                   onClick={handleOpenCatalog}
                   className="flex items-center gap-1.5 bg-[#111111] hover:bg-black text-white text-xs px-3.5 py-2 mx-auto"
@@ -350,6 +488,9 @@ export default function TeacherClassSkillsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-white border-b border-slate-200 text-slate-700 font-semibold">
                 <tr>
+                  <th className="py-3.5 px-3 w-12 text-center" title="Course Core Competency">
+                    Core
+                  </th>
                   <th className="py-3.5 px-4 w-20">ID</th>
                   <th className="py-3.5 px-4">Domain</th>
                   <th className="py-3.5 px-4">Sub-domain</th>
@@ -371,6 +512,25 @@ export default function TeacherClassSkillsPage() {
                       }}
                       className="hover:bg-slate-50 cursor-pointer transition-colors group"
                     >
+                      <td
+                        className="py-3.5 px-3 text-center"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleToggleStar(skill);
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="p-1 rounded hover:bg-amber-50/80 transition-colors inline-flex items-center justify-center cursor-pointer"
+                          title={
+                            skill.is_starred
+                              ? "Marked as Course Core Skill (Click to unmark)"
+                              : "Mark as Course Core Skill"
+                          }
+                        >
+                          <FacetedStarIcon active={!!skill.is_starred} size={18} />
+                        </button>
+                      </td>
                       <td className="py-3.5 px-4 font-bold text-slate-900">
                         {displayId}
                       </td>
@@ -387,18 +547,12 @@ export default function TeacherClassSkillsPage() {
                         {skill.name}
                       </td>
                       <td className="py-3.5 px-4">
-                        {skill.classification === "Tool" ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
-                            Tool
-                          </span>
-                        ) : skill.classification === "Functional Skill" ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-                            Functional Skill
+                        {skill.classification ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                            {skill.classification}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-800 border border-blue-200/80">
-                            {skill.classification || "Technical Skill"}
-                          </span>
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right pr-6">
@@ -434,6 +588,12 @@ export default function TeacherClassSkillsPage() {
           )}
         </div>
       </div>
+
+      <TeacherSkillMatrix
+        key={`${classId}:${matrixVersion}`}
+        classId={classId}
+        refreshKey={matrixVersion}
+      />
 
       {/* ============================================================ */}
       {/* DIALOG: Choose Skills from Catalog with Topic Dropdowns      */}
@@ -629,19 +789,11 @@ export default function TeacherClassSkillsPage() {
                                 </div>
 
                                 <div className="shrink-0 flex items-center gap-2">
-                                  {sk.classification === "Tool" ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
-                                      Tool
+                                  {sk.classification ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                      {sk.classification}
                                     </span>
-                                  ) : sk.classification === "Functional Skill" ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-                                      Functional Skill
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-blue-50 text-blue-800 border border-blue-200/80">
-                                      {sk.classification || "Technical Skill"}
-                                    </span>
-                                  )}
+                                  ) : null}
 
                                   <button
                                     type="button"
@@ -696,6 +848,21 @@ export default function TeacherClassSkillsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ============================================================ */}
+      {/* DIALOG: Course Skill Recommendations Modal                  */}
+      {/* ============================================================ */}
+      <SkillRecommendationsModal
+        isOpen={isRecommendationsOpen}
+        onClose={() => setIsRecommendationsOpen(false)}
+        recommendations={recommendations}
+        loading={loadingRecommendations}
+        error={recommendationsError}
+        onRefresh={handleOpenRecommendations}
+        onToggleStar={handleModalToggleStar}
+        onAcceptAll={handleAcceptAllRecommendations}
+        acceptingAll={acceptingAllRecs}
+      />
 
       {/* ============================================================ */}
       {/* DIALOG: View Full Skill Information                          */}

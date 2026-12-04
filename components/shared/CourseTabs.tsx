@@ -93,8 +93,11 @@ export function CourseTabs({
               onClick={() => setMenuOpen(false)}
               aria-hidden="true"
             />
-            <div
+            <motion.div
               id="course-tab-menu"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.14, ease: "easeOut" }}
               className="absolute inset-x-0 top-full z-20 border-b border-[#DADADA] bg-white shadow-sm"
             >
               {tabs.map((tab) => {
@@ -121,7 +124,7 @@ export function CourseTabs({
                   </Link>
                 );
               })}
-            </div>
+            </motion.div>
           </>
         )}
       </div>

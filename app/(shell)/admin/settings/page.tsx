@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { adminApi, type AdminSettings, type EmailConfig, type RetrievalConfig, type RetrievalTestResult, type ClassSection } from "@/lib/admin-api";
 import { AdminPageShell, ADMIN_CARD } from "@/components/shared/AdminPageShell";
+import { SkeletonCard, SkeletonLine } from "@/components/shared/page-skeleton";
 import { GeminiKeyPool } from "@/components/shared/GeminiKeyPool";
 
 export default function AdminSettingsPage() {
@@ -157,7 +158,15 @@ export default function AdminSettingsPage() {
       {notice && <div className="bg-[#F7F7F7] border border-[#CFCFCF] rounded-xl p-4 text-[#111111] text-[13px]">{notice}</div>}
 
       {loading ? (
-        <div className={`${ADMIN_CARD} p-8 text-center text-[#5A5A5A] text-[13px]`}>Loading settings…</div>
+        <div className="space-y-6">
+          {[0, 1, 2].map((i) => (
+            <SkeletonCard key={i} className="space-y-3">
+              <SkeletonLine className="h-4 w-1/4" />
+              <SkeletonLine className="h-3.5 w-full" />
+              <SkeletonLine className="h-3.5 w-2/3" />
+            </SkeletonCard>
+          ))}
+        </div>
       ) : (
         <div className="space-y-6">
           <GeminiKeyPool />

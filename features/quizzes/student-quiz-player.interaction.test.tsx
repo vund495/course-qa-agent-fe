@@ -4,6 +4,28 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentQuizPlayer } from "./student-quiz-player";
+import { StudentQuizResult } from "./student-quiz-result";
+import {
+  hasQuizAchievementPending,
+  hasQuizAchievementPendingAttempt,
+} from "./quiz-achievement-marker";
+import { studentQuizResultApi, type QuizAttemptResult } from "@/lib/quiz-api";
+import {
+  studentQuizApi,
+  type QuizAttemptSession,
+  type SkillMasteryRadarItem,
+} from "@/lib/student-quiz-api";
+import { toast } from "sonner";
+
+type ProfileIdentity = { id: string; username: string } | null;
+
+const profileState = vi.hoisted(() => ({
+  current: { id: "u1", username: "Test Student" } as ProfileIdentity,
+}));
+
+vi.mock("@/features/profile/profile-context", () => ({
+  useProfile: () => ({ profile: profileState.current }),
+}));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -38,6 +60,7 @@ vi.mock("@/components/ui/dialog", () => {
     DialogFooter: Container,
     DialogHeader: Container,
     DialogTitle: Container,
+    DialogClose: Container,
   };
 });
 
@@ -113,6 +136,46 @@ const session = {
   result: null,
 };
 
+const canonicalResult: QuizAttemptResult = {
+  id: "a1",
+  quiz_id: "q1",
+  quiz_title: "Timed quiz",
+  student_id: "u1",
+  status: "SUBMITTED",
+  started_at: NOW,
+  submitted_at: NOW,
+  graded_at: NOW,
+  total_score: 2,
+  max_score: 3,
+  passing_score: 60,
+  passing_percentage: 60,
+  percentage: 66.67,
+  is_passed: true,
+  official: true,
+  show_explanations: false,
+  questions: [],
+};
+
+const radar: SkillMasteryRadarItem = {
+  skill_id: "s1",
+  skill_code: "OOP",
+  skill_name: "OOP Design",
+  achieved_level: "BASIC",
+  ceiling_level: "BASIC",
+  percentage: 100,
+  is_blocked: false,
+  blocked_at: null,
+  reason: null,
+  foundation_gaps: [],
+  breakdown: {},
+};
+
+const resultSession = {
+  ...session,
+  status: "SUBMITTED",
+  result: { ...canonicalResult, attempt_id: "a1", skill_radar: [radar] },
+} as unknown as QuizAttemptSession;
+
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -125,12 +188,16 @@ describe("student quiz player", () => {
   let root: Root;
   const saveRequests: { answers: { question_id: string; selected_option_labels: string[] | null }[] }[] = [];
   let submitCount = 0;
+  let startSession = session;
 
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    profileState.current = { id: "u1", username: "Test Student" };
     saveRequests.length = 0;
     submitCount = 0;
+    startSession = session;
     routerReplace.mockClear();
+    window.sessionStorage.clear();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -177,7 +244,7 @@ describe("student quiz player", () => {
           },
         });
       }
-      return json(session);
+      return json(startSession);
     });
   });
 
@@ -237,5 +304,80 @@ describe("student quiz player", () => {
     expect(host.textContent).toContain("Submitted.");
     expect(host.textContent).toContain("Passed");
     expect(routerReplace).toHaveBeenCalledWith("/student/quizzes/q1/attempts/a1");
+    expect(hasQuizAchievementPending("u1", "a1")).toBe(true);
+  });
+
+  it("hands off a manual submit whose profile loads late to the result card", async () => {
+    profileState.current = null;
+    await act(async () => root.render(<StudentQuizPlayer classId="c1" quizId="q1" />));
+
+    await act(async () => button("Submit quiz").click());
+    await act(async () => button("Submit anyway").click());
+
+    expect(submitCount).toBe(1);
+    expect(hasQuizAchievementPendingAttempt("a1")).toBe(true);
+    expect(hasQuizAchievementPending("u1", "a1")).toBe(false);
+
+    // The profile arrives after the player has already submitted and is about
+    // to redirect; the canonical result must still be able to show the card.
+    profileState.current = { id: "u1", username: "Late Student" };
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    vi.spyOn(studentQuizResultApi, "getAttemptResult").mockResolvedValue(canonicalResult);
+    vi.spyOn(studentQuizApi, "get").mockResolvedValue(resultSession);
+
+    await act(async () => {
+      root.render(<StudentQuizResult quizId="q1" attemptId="a1" />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
+    });
+
+    const text = host.querySelector('[role="dialog"]')?.textContent ?? "";
+    expect(text).toContain("Late Student");
+    expect(text).toContain("OOP Design");
+    expect(hasQuizAchievementPendingAttempt("a1")).toBe(false);
+  });
+
+  it("hands off a late-profile auto-submit to the result card", async () => {
+    profileState.current = null;
+    startSession = { ...session, deadline_at: "2026-11-07T02:00:00Z" };
+    await act(async () => root.render(<StudentQuizPlayer classId="c1" quizId="q1" />));
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    expect(submitCount).toBe(1);
+    expect(hasQuizAchievementPendingAttempt("a1")).toBe(true);
+    expect(hasQuizAchievementPending("u1", "a1")).toBe(false);
+  });
+
+  it("does not report a failed submit when the storage getter is denied", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+    Object.defineProperty(window, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("storage denied", "SecurityError");
+      },
+    });
+
+    try {
+      await act(async () => root.render(<StudentQuizPlayer classId="c1" quizId="q1" />));
+      await act(async () => button("Submit quiz").click());
+      await act(async () => button("Submit anyway").click());
+
+      expect(submitCount).toBe(1);
+      expect(host.textContent).toContain("Passed");
+      expect(toast.error).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(window, "sessionStorage", descriptor);
+      } else {
+        delete (window as unknown as Record<string, unknown>).sessionStorage;
+      }
+    }
   });
 });

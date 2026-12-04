@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyWebConsentEvent, createWebConsentBubble, upsertMessageForSession } from './consent-stream';
+import { applyWebConsentEvent, createWebConsentBubble, noEvidenceConsentMessage, upsertMessageForSession } from './consent-stream';
 import type { ChatCitation } from '@/lib/sse';
 
 const citation: ChatCitation = {
@@ -14,6 +14,125 @@ const citation: ChatCitation = {
   indexes: [],
   highlights: [],
 };
+
+describe('no-evidence consent card pairing', () => {
+  it('pairs the last AI no-evidence answer with a full-question offer', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const },
+    ];
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'full' })).toBe(messages[1]);
+  });
+
+  it('pairs a no-evidence notice with a missing-scope offer too', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const, citations: [] },
+    ];
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'missing' })).toBe(messages[1]);
+  });
+
+  it('keeps a grounded partial answer visible for a missing-scope offer', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const, citations: [{ index: 1 }] },
+    ];
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'missing' })).toBeNull();
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'full' })).toBeNull();
+  });
+
+  it('pairs the exact assistant message referenced by the offer', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const, backendMessageId: 'assistant-1' },
+      { id: 'u2', role: 'user' as const },
+      { id: 'a2', role: 'ai' as const, backendMessageId: 'assistant-2' },
+    ];
+
+    expect(
+      noEvidenceConsentMessage(messages, {
+        scopeKind: 'full',
+        assistantMessageId: 'assistant-1',
+      }),
+    ).toBe(messages[1]);
+    expect(
+      noEvidenceConsentMessage(messages, {
+        scopeKind: 'missing',
+        assistantMessageId: 'assistant-2',
+      }),
+    ).toBe(messages[3]);
+  });
+
+  it('never folds a later answer when the referenced message is missing or grounded', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const, backendMessageId: 'assistant-1' },
+      { id: 'u2', role: 'user' as const },
+      { id: 'a2', role: 'ai' as const, backendMessageId: 'assistant-2' },
+    ];
+
+    expect(
+      noEvidenceConsentMessage(messages, {
+        scopeKind: 'full',
+        assistantMessageId: 'assistant-unknown',
+      }),
+    ).toBeNull();
+
+    const grounded = [
+      messages[0],
+      {
+        id: 'a1',
+        role: 'ai' as const,
+        backendMessageId: 'assistant-1',
+        citations: [{ index: 1 }],
+      },
+      messages[2],
+      messages[3],
+    ];
+    expect(
+      noEvidenceConsentMessage(grounded, {
+        scopeKind: 'full',
+        assistantMessageId: 'assistant-1',
+      }),
+    ).toBeNull();
+  });
+
+  it('legacy offers only pair the trailing answer and never cross a later turn', () => {
+    const messages = [
+      { id: 'a1', role: 'ai' as const },
+      { id: 'u2', role: 'user' as const },
+    ];
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'full' })).toBeNull();
+  });
+
+  it('does not combine errors, a user-only transcript, or no offer', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const, isError: true },
+    ];
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'missing' })).toBeNull();
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'full' })).toBeNull();
+    expect(noEvidenceConsentMessage([{ id: 'u1', role: 'user' as const }], { scopeKind: 'full' })).toBeNull();
+    expect(noEvidenceConsentMessage(messages, null)).toBeNull();
+  });
+
+  it('leaves the live web bubble out while an accepted offer is still pending', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const },
+      { id: 'a1', role: 'ai' as const },
+      { id: 'web-1', role: 'ai' as const },
+    ];
+    // The web bubble is skipped, so the notice stays folded into the card
+    // instead of resurfacing as a second message while the stream runs.
+    expect(
+      noEvidenceConsentMessage(messages, { scopeKind: 'full' }, ['web-1']),
+    ).toBe(messages[1]);
+    expect(
+      noEvidenceConsentMessage(messages, { scopeKind: 'missing' }, ['web-1']),
+    ).toBe(messages[1]);
+    expect(noEvidenceConsentMessage(messages, { scopeKind: 'full' })).toBe(messages[2]);
+  });
+});
 
 describe('web consent stream bubble', () => {
   it('starts immediately in the Searching state', () => {

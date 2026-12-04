@@ -39,6 +39,7 @@ export function Pagination({
   onChange,
   className,
   itemLabel = "items",
+  compact = false,
 }: {
   page: number;
   pageCount: number;
@@ -46,8 +47,50 @@ export function Pagination({
   onChange: (page: number) => void;
   className?: string;
   itemLabel?: string;
+  /**
+   * Narrow-column variant: keeps the page count and the two arrows but drops
+   * the numbered window, so the pager fits beside a list rail or a thread.
+   */
+  compact?: boolean;
 }) {
   if (total === 0) return null;
+
+  if (compact) {
+    return (
+      <nav
+        aria-label="Pagination"
+        className={cn(
+          "flex items-center justify-between gap-2 text-[12px] text-muted-foreground",
+          className,
+        )}
+      >
+        <span className="truncate">
+          Page {page} of {pageCount} · {total} {itemLabel}
+        </span>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onChange(page - 1)}
+            disabled={page <= 1}
+            aria-label="Previous page"
+            className={cn(controlClass, "h-7 min-w-7 px-1")}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange(page + 1)}
+            disabled={page >= pageCount}
+            aria-label="Next page"
+            className={cn(controlClass, "h-7 min-w-7 px-1")}
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </nav>
+    );
+  }
 
   const window = pageWindow(page, pageCount);
 

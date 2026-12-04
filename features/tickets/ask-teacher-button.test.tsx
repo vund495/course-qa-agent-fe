@@ -13,9 +13,19 @@ vi.mock("@/components/ui/dialog", () => {
     DialogTitle: passthrough,
   };
 });
-import { AskTeacherButton } from "./ask-teacher-button";
+import { AskTeacherButton, TICKET_CATEGORY_OPTIONS } from "./ask-teacher-button";
 
 describe("AskTeacherButton", () => {
+  it("provides predefined ticket category options for graph classification", () => {
+    expect(TICKET_CATEGORY_OPTIONS).toEqual([
+      { value: "theory", label: "Theory & Concepts" },
+      { value: "exercises", label: "Code & Practice" },
+      { value: "debugging", label: "Errors & Debugging" },
+      { value: "materials", label: "Lecture Notes & Materials" },
+      { value: "enrichment", label: "Extended Knowledge" },
+      { value: "others", label: "Others" },
+    ]);
+  });
   it("offers a confirmed ticket dialog for saved negative feedback without text selection", () => {
     const html = renderToStaticMarkup(
       <AskTeacherButton classId="class-1" question="Original question"

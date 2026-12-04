@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { adminApi, type EmailConfig, type EmailEntry, type EmailStats } from "@/lib/admin-api";
 import { AdminPageShell, ADMIN_CARD } from "@/components/shared/AdminPageShell";
+import { SkeletonCard, SkeletonLine } from "@/components/shared/page-skeleton";
 
 type DrainState = { running: boolean; done: number; total: number; sent: number; failed: number };
 
@@ -174,6 +175,18 @@ export default function AdminEmailPage() {
         <div className="bg-[#F7F7F7] border border-[#CFCFCF] rounded-xl p-4 text-[#111111] text-[13px]">{notice}</div>
       )}
 
+      {config === null && !error ? (
+        <div className="grid gap-6 md:grid-cols-2">
+          {[0, 1].map((i) => (
+            <SkeletonCard key={i} className="space-y-3 p-6">
+              <SkeletonLine className="h-4 w-1/3" />
+              <SkeletonLine className="h-3.5 w-2/3" />
+              <SkeletonLine className="h-9 w-full" />
+              <SkeletonLine className="h-9 w-full" />
+            </SkeletonCard>
+          ))}
+        </div>
+      ) : (
       <div className="grid gap-6 md:grid-cols-2">
         <div className={`${ADMIN_CARD} p-6`}>
           <h2 className="text-[16px] font-bold text-[#111111]">Sender configuration</h2>
@@ -285,6 +298,7 @@ export default function AdminEmailPage() {
           </p>
         </div>
       </div>
+      )}
     </AdminPageShell>
   );
 }

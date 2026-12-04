@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical } from "lucide-react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 export type ActionMenuItem = {
@@ -97,10 +98,13 @@ export function ActionMenu({ label, items, direction = "down", className }: Acti
               onClick={() => setOpen(false)}
               aria-hidden="true"
             />
-            <div
+            <motion.div
               ref={panelRef}
               role="menu"
               style={{ top: -9999, left: -9999 }}
+              initial={{ opacity: 0, scale: 0.96, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.13, ease: "easeOut" }}
               className="fixed w-44 bg-white border border-[#DADADA] rounded-md shadow-lg z-50 py-1"
             >
               {items.map((item) => (
@@ -126,7 +130,7 @@ export function ActionMenu({ label, items, direction = "down", className }: Acti
                   {item.label}
                 </button>
               ))}
-            </div>
+            </motion.div>
           </>,
           document.body
         )}

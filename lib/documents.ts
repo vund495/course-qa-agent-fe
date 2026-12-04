@@ -25,7 +25,7 @@ export type DocumentItem = {
   failureReason: string | null;
   syllabusDocumentId: string | null;
   syllabusUnitNumber: number | null;
-  /** AI-39 AC-03: uploads of an existing file name create the next version. */
+  /** AI-39 AC-03: explicit replacements create the next version. */
   version: number;
   createdAt: string;
 };
@@ -365,12 +365,14 @@ export async function downloadDocumentFile(
 
 /** One per-file upload result (AI-35 AC-03/AC-04, AI-39 AC-03). */
 export type UploadOutcome = {
+  duplicate: boolean;
   fileName: string;
   item: DocumentItem | null;
   error: string | null;
 };
 
 type UploadRow = {
+  duplicate: boolean;
   file_name: string;
   document: DocumentRow | null;
   error: string | null;
@@ -378,19 +380,23 @@ type UploadRow = {
 
 /**
  * Multi-file upload into one class. A file name already used in that class
- * becomes the next version and re-indexes (AI-39 AC-03).
+ * returns the latest version unless replacement is requested.
  */
 export async function uploadDocuments(
   auth: AuthHeaders,
   classId: string,
   files: File[],
   options?: {
+    replace?: boolean;
     force?: boolean;
     syllabusDocumentId?: string;
     unitNumber?: number;
   },
 ): Promise<UploadOutcome[]> {
-  const query = options?.force ? "?force=true" : "";
+  const params = new URLSearchParams();
+  if (options?.force) params.set("force", "true");
+  if (options?.replace) params.set("replace", "true");
+  const query = params.size ? `?${params}` : "";
   const form = new FormData();
   form.set("class_id", classId);
   if (options?.syllabusDocumentId && options.unitNumber !== undefined) {
@@ -406,6 +412,7 @@ export async function uploadDocuments(
   if (!res.ok) await throwForStatus(res);
   const body = (await res.json()) as { uploaded: UploadRow[] };
   return body.uploaded.map((u) => ({
+    duplicate: u.duplicate === true,
     fileName: u.file_name,
     item: u.document ? toItem(u.document) : null,
     error: u.error,
@@ -477,7 +484,7 @@ export function replaceNameError(
   current: Pick<DocumentItem, "fileName">,
   replacement: Pick<File, "name">,
 ): string | null {
-  if (current.fileName.toLowerCase() === replacement.name.toLowerCase()) {
+  if (current.fileName.trim().toLowerCase() === replacement.name.trim().toLowerCase()) {
     return null;
   }
   return (
@@ -507,7 +514,7 @@ export function acceptedExtensions(): string[] {
 /** Upload AC-01/AC-07 client validation (pure, unit-tested). */
 export function validationError(file: Pick<File, "name" | "size">): string | null {
   const dot = file.name.lastIndexOf(".");
-  const ext = dot === -1 ? "" : file.name.slice(dot).toLowerCase();
+  const ext = dot === -1 ? "" : file.name.slice(dot).trimEnd().toLowerCase();
   if (!acceptedExtensions().includes(ext)) {
     return `${file.name}: invalid format. Accepted: ${acceptedExtensions().join(", ")}.`;
   }

@@ -6,8 +6,6 @@ import { toast } from 'sonner';
 import { AUTH_TOKEN_KEY } from '@/components/ui/nav-config';
 import {
   citationCurriculumLabel,
-  citationFullDescription,
-  citationShortInlineLabel,
   cleanCitationText,
   normalizeCitationUrl,
 } from '@/lib/citations';
@@ -67,15 +65,34 @@ async function openClassSource(citation: ChatCitation) {
   }
 }
 
+function isSpreadsheetOrSyllabusTitle(citation: ChatCitation): boolean {
+  if (citation.kind !== 'curriculum') return false;
+  const title = cleanCitationText(citation.title).toLowerCase();
+  return Boolean(
+    title &&
+      (title.endsWith('.xlsx') ||
+        title.endsWith('.xls') ||
+        title.endsWith('.csv') ||
+        title.includes('syllabus')),
+  );
+}
+
+/**
+ * Curriculum citations that navigate to the class Syllabus page instead of the
+ * cited file. Shared with message rendering so the hide rule cannot drift.
+ */
+export function isSyllabusCitation(citation: ChatCitation): boolean {
+  if (citation.kind !== 'curriculum') return false;
+  // CitationChip.handleClick opens a normalized URL before considering the
+  // syllabus route, so a URL-bearing citation never reaches the Syllabus page.
+  if (normalizeCitationUrl(citation.url)) return false;
+  return isSpreadsheetOrSyllabusTitle(citation);
+}
+
 export function CitationChip({
   citation,
-  variant = 'chip',
-  marker,
 }: {
   citation: ChatCitation;
-  variant?: 'chip' | 'inline';
-  /** Exact marker clicked inline; aliases remain available in the citation. */
-  marker?: number;
 }) {
   const pathname = usePathname();
   const params = useParams();
@@ -89,17 +106,8 @@ export function CitationChip({
     ? citationCurriculumLabel(citation)
     : cleanCitationText(citation.title) || 'Source';
   const label = [markerLabel, displayLabel].filter(Boolean).join(' ');
-  const inlineText = citationShortInlineLabel(citation, marker);
-  const sourceTitle = cleanCitationText(citation.title).toLowerCase();
 
-  const isSpreadsheetOrSyllabus = Boolean(
-    isCurriculum &&
-      sourceTitle &&
-      (sourceTitle.endsWith('.xlsx') ||
-        sourceTitle.endsWith('.xls') ||
-        sourceTitle.endsWith('.csv') ||
-        sourceTitle.includes('syllabus'))
-  );
+  const isSpreadsheetOrSyllabus = isSyllabusCitation(citation);
 
   const syllabusPath = React.useMemo(() => {
     if (pathname && pathname.includes('/class/')) {
@@ -115,14 +123,6 @@ export function CitationChip({
   const handleClick = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (variant === 'inline' && isCurriculum) {
-      if (isSpreadsheetOrSyllabus && syllabusPath) {
-        window.open(syllabusPath, '_blank', 'noopener,noreferrer');
-      } else {
-        void openClassSource(citation);
-      }
-      return;
-    }
     if (!isCurriculum && url) {
       const cleanUrl = url.split('#:~:text=')[0];
       window.open(cleanUrl, '_blank', 'noopener,noreferrer');
@@ -140,21 +140,6 @@ export function CitationChip({
     : isSpreadsheetOrSyllabus && syllabusPath
     ? `View in Syllabus: ${displayLabel || markerLabel}`
     : `Open cited source: ${displayLabel || markerLabel}`;
-
-  if (variant === 'inline') {
-    const fullDescription = citationFullDescription(citation) || inlineText;
-    return (
-      <button
-        type="button"
-        title={fullDescription}
-        aria-label={inlineText}
-        onClick={handleClick}
-        className="inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-normal not-italic text-inherit hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]/30 focus-visible:ring-offset-1"
-      >
-        {inlineText}
-      </button>
-    );
-  }
 
   return (
     <span className="relative inline-block align-baseline">

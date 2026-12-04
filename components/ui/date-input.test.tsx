@@ -30,6 +30,12 @@ describe("DateInput", () => {
     expect(parseDisplayDate("31/02/2026")).toBeNull();
   });
 
+  it("parses a hyphenated Gregorian date without shifting years below 100", () => {
+    expect(parseDisplayDate("01-01-0001", "-")).toBe("0001-01-01");
+    expect(parseDisplayDate("01-01-0000", "-")).toBeNull();
+    expect(parseDisplayDate("29-02-2025", "-")).toBeNull();
+  });
+
   it("shows DD/MM/YYYY and emits ISO after a valid edit", async () => {
     const onChange = vi.fn();
     await act(async () => {

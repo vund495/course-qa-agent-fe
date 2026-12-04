@@ -10,10 +10,12 @@
 - A `consent` event renders an explicit web-search prompt. The client calls
   `POST /api/chat/consent/{offer_id}` only after the user accepts; decline/no
   action never searches. The accepted answer appears as a separate
-  **Web Search Answer** bubble with web-only citations.
+  **Web Search Answer** bubble with web-only citations. A partial course answer
+  does not show the prompt; only a no-evidence full-question offer is actionable.
 - History detail restores `pending_consent`, so the offer survives reload and
-  session switching. Internet-sourced answers show a **distinct "Web Sources"
-  label** and are never mixed with curriculum citations.
+  session switching. Legacy `missing`-scope offers are ignored. Internet-sourced
+  answers show a **distinct "Web Sources" label** and are never mixed with
+  curriculum citations.
 - Curriculum markers render short inline labels built from real metadata
   (`Dsa · Mục 1.1 · Trang 12`), with the full original title, section path and
   page in the accessible label. The answer footer keeps the original horizontal

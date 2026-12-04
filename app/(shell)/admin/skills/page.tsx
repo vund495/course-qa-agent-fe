@@ -12,12 +12,16 @@ import {
   X,
   Filter,
   Loader2,
+  ArrowRight,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   skillApi,
   type SkillGroup,
   type Skill,
+  type SkillLevel,
+  type DraftRubricItem,
 } from "@/lib/skill-api";
 import {
   AdminPageShell,
@@ -26,8 +30,10 @@ import {
   ADMIN_BTN_SECONDARY,
 } from "@/components/shared/AdminPageShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { SkeletonRows } from "@/components/shared/page-skeleton";
 import { Modal } from "@/components/shared/Modal";
 import { ViewSkillInfoModal } from "@/components/skills/ViewSkillInfoModal";
+import { cn } from "@/lib/utils";
 
 // Top accent bar color palette for domain cards
 const CARD_ACCENTS = [
@@ -41,6 +47,63 @@ const CARD_ACCENTS = [
 
 function getCardAccent(index: number) {
   return CARD_ACCENTS[index % CARD_ACCENTS.length];
+}
+
+const RUBRIC_LEVEL_INFO: Record<
+  string,
+  { number: number; label: string; defaultThreshold: number }
+> = {
+  NO_EXPERIENCE: { number: 0, label: "No Experience", defaultThreshold: 80 },
+  BASIC: { number: 1, label: "Basic", defaultThreshold: 75 },
+  INTERMEDIATE: { number: 2, label: "Intermediate", defaultThreshold: 70 },
+  ADVANCED: { number: 3, label: "Advanced", defaultThreshold: 65 },
+  EXPERT: { number: 4, label: "Expert", defaultThreshold: 60 },
+};
+
+const ORDERED_LEVELS: SkillLevel[] = [
+  "NO_EXPERIENCE",
+  "BASIC",
+  "INTERMEDIATE",
+  "ADVANCED",
+  "EXPERT",
+];
+
+function AutoResizeTextarea({
+  value,
+  onChange,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+
+  React.useLayoutEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.height = `${Math.max(68, textareaRef.current.scrollHeight)}px`;
+    }
+  }, [value]);
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={value}
+      onChange={(e) => {
+        onChange(e);
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+          textareaRef.current.style.height = `${Math.max(68, textareaRef.current.scrollHeight)}px`;
+        }
+      }}
+      placeholder={placeholder}
+      className={cn(className, "overflow-hidden resize-none")}
+      rows={2}
+    />
+  );
 }
 
 function AdminSkillsContent() {
@@ -67,7 +130,6 @@ function AdminSkillsContent() {
 
   // Group Create & Edit Modal States
   const [isCreatingGroup, setIsCreatingGroup] = React.useState(false);
-  const [newGroupCode, setNewGroupCode] = React.useState("");
   const [newGroupName, setNewGroupName] = React.useState("");
   const [newGroupDesc, setNewGroupDesc] = React.useState("");
   const [savingGroup, setSavingGroup] = React.useState(false);
@@ -80,14 +142,15 @@ function AdminSkillsContent() {
 
   // Sub-Skill Create & Delete States
   const [isCreatingSkill, setIsCreatingSkill] = React.useState(false);
+  const [skillCreateStep, setSkillCreateStep] = React.useState<1 | 2>(1);
   const [newSkillName, setNewSkillName] = React.useState("");
-  const [newSkillCode, setNewSkillCode] = React.useState("");
-  const [newSkillDisplayId, setNewSkillDisplayId] = React.useState("");
   const [newSkillDomain, setNewSkillDomain] = React.useState("");
   const [newSkillSubDomain, setNewSkillSubDomain] = React.useState("");
   const [newSkillFamily, setNewSkillFamily] = React.useState("");
   const [newSkillClassification, setNewSkillClassification] = React.useState("");
   const [newSkillDesc, setNewSkillDesc] = React.useState("");
+  const [draftRubrics, setDraftRubrics] = React.useState<DraftRubricItem[]>([]);
+  const [generatingRubrics, setGeneratingRubrics] = React.useState(false);
   const [savingSkill, setSavingSkill] = React.useState(false);
 
   const [skillToDelete, setSkillToDelete] = React.useState<Skill | null>(null);
@@ -178,20 +241,28 @@ function AdminSkillsContent() {
   // Group Handlers
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newGroupCode.trim() || !newGroupName.trim()) {
-      toast.error("Group code and name are required");
+    if (!newGroupName.trim()) {
+      toast.error("Group name is required");
       return;
     }
     try {
       setSavingGroup(true);
+      const generatedCode =
+        newGroupName
+          .trim()
+          .toUpperCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^A-Z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 35) || `GRP_${Date.now()}`;
       await skillApi.createGroup({
-        code: newGroupCode.trim().toUpperCase(),
+        code: generatedCode,
         name: newGroupName.trim(),
         description: newGroupDesc.trim() || undefined,
       });
       toast.success("Skill group created successfully");
       setIsCreatingGroup(false);
-      setNewGroupCode("");
       setNewGroupName("");
       setNewGroupDesc("");
       await fetchGroups();
@@ -242,31 +313,112 @@ function AdminSkillsContent() {
   };
 
   // Skill Handlers
-  const handleCreateSkill = async (e: React.FormEvent) => {
+  const handleProceedToRubrics = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSkillName.trim() || !newSkillCode.trim()) {
-      toast.error("Skill name and code are required");
+    if (!newSkillName.trim()) {
+      toast.error("Skill name is required");
+      return;
+    }
+    try {
+      setGeneratingRubrics(true);
+      const res = await skillApi.generateDraftRubrics({
+        name: newSkillName.trim(),
+        classification: newSkillClassification.trim() || undefined,
+        domain: newSkillDomain.trim() || undefined,
+        sub_domain: newSkillSubDomain.trim() || undefined,
+        skill_family: newSkillFamily.trim() || undefined,
+        description: newSkillDesc.trim() || undefined,
+      });
+      const rubrics = res.rubrics.map((r) =>
+        r.level === "NO_EXPERIENCE"
+          ? {
+              ...r,
+              description:
+                "The individual with no experience or no understanding to perform the task.",
+              threshold_pct: 80,
+            }
+          : r
+      );
+      setDraftRubrics(rubrics);
+      setSkillCreateStep(2);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate rubric draft");
+      // Fallback draft in case of network issue
+      const fallbackDrafts: DraftRubricItem[] = ORDERED_LEVELS.map((lvl) => ({
+        level: lvl,
+        description:
+          lvl === "NO_EXPERIENCE"
+            ? "The individual with no experience or no understanding to perform the task."
+            : `Evaluation criteria for ${newSkillName.trim()} at ${RUBRIC_LEVEL_INFO[lvl]?.label || lvl} level.`,
+        threshold_pct: RUBRIC_LEVEL_INFO[lvl]?.defaultThreshold || 70,
+      }));
+      setDraftRubrics(fallbackDrafts);
+      setSkillCreateStep(2);
+    } finally {
+      setGeneratingRubrics(false);
+    }
+  };
+
+  const handleDraftRubricChange = (level: SkillLevel, newDesc: string) => {
+    setDraftRubrics((prev) =>
+      prev.map((r) => (r.level === level ? { ...r, description: newDesc } : r))
+    );
+  };
+
+  const handleApproveAndSaveSkill = async () => {
+    if (!newSkillName.trim()) {
+      toast.error("Skill name is required");
       return;
     }
     try {
       setSavingSkill(true);
+      // Auto-increment next display ID
+      const maxDisplayId = skills.reduce((max, s) => {
+        const num = parseInt(s.display_id || "0", 10);
+        return !isNaN(num) && num > max ? num : max;
+      }, 0);
+      const nextDisplayId = String(Math.max(skills.length, maxDisplayId) + 1);
+
+      // Auto-generate unique skill code from group and skill name
+      const groupPrefix = selectedGroup?.code ? `${selectedGroup.code}_` : "";
+      const baseSlug = newSkillName
+        .trim()
+        .toUpperCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 35);
+      const autoSkillCode =
+        `${groupPrefix}${baseSlug}`.slice(0, 50) || `SKILL_${Date.now()}`;
+
       await skillApi.createAdminSkill({
         name: newSkillName.trim(),
-        code: newSkillCode.trim().toUpperCase(),
-        display_id: newSkillDisplayId.trim() || undefined,
+        code: autoSkillCode,
+        display_id: nextDisplayId,
         group_id: selectedGroup?.id ?? null,
         domain: newSkillDomain.trim() || undefined,
         sub_domain: newSkillSubDomain.trim() || undefined,
         skill_family: newSkillFamily.trim() || undefined,
         classification: newSkillClassification.trim() || undefined,
         description: newSkillDesc.trim() || undefined,
+        rubrics: draftRubrics.map((r) => ({
+          level: r.level,
+          description: r.description.trim(),
+          threshold_pct: r.threshold_pct,
+        })),
       });
-      toast.success("Skill created successfully");
+
+      toast.success("Skill and evaluation rubrics approved and created successfully");
       setIsCreatingSkill(false);
+      setSkillCreateStep(1);
       setNewSkillName("");
-      setNewSkillCode("");
-      setNewSkillDisplayId("");
+      setNewSkillDomain("");
+      setNewSkillSubDomain("");
+      setNewSkillFamily("");
+      setNewSkillClassification("");
       setNewSkillDesc("");
+      setDraftRubrics([]);
       if (selectedGroup) {
         await fetchSubSkills(selectedGroup.id);
       }
@@ -334,7 +486,6 @@ function AdminSkillsContent() {
           <button
             type="button"
             onClick={() => {
-              setNewGroupCode("");
               setNewGroupName("");
               setNewGroupDesc("");
               setIsCreatingGroup(true);
@@ -358,9 +509,13 @@ function AdminSkillsContent() {
               type="button"
               onClick={() => {
                 setNewSkillName("");
-                setNewSkillCode("");
-                setNewSkillDisplayId("");
+                setNewSkillDomain("");
+                setNewSkillSubDomain("");
+                setNewSkillFamily("");
+                setNewSkillClassification("");
                 setNewSkillDesc("");
+                setDraftRubrics([]);
+                setSkillCreateStep(1);
                 setIsCreatingSkill(true);
               }}
               className={ADMIN_BTN_PRIMARY}
@@ -402,9 +557,8 @@ function AdminSkillsContent() {
 
           {/* Groups Grid */}
           {loadingGroups ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-slate-500 flex items-center justify-center gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-              Loading skill domains...
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <SkeletonRows rows={6} columns={3} />
             </div>
           ) : filteredGroups.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
@@ -587,9 +741,13 @@ function AdminSkillsContent() {
                     type="button"
                     onClick={() => {
                       setNewSkillName("");
-                      setNewSkillCode("");
-                      setNewSkillDisplayId("");
+                      setNewSkillDomain("");
+                      setNewSkillSubDomain("");
+                      setNewSkillFamily("");
+                      setNewSkillClassification("");
                       setNewSkillDesc("");
+                      setDraftRubrics([]);
+                      setSkillCreateStep(1);
                       setIsCreatingSkill(true);
                     }}
                     className={ADMIN_BTN_PRIMARY + " mx-auto text-xs"}
@@ -639,16 +797,8 @@ function AdminSkillsContent() {
                           {skill.name}
                         </td>
                         <td className="py-3.5 px-4 pr-6">
-                          {skill.classification === "Tool" ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
-                              Tool
-                            </span>
-                          ) : skill.classification === "Functional Skill" ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-                              Functional Skill
-                            </span>
-                          ) : skill.classification ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-blue-50 text-blue-800 border border-blue-200/80">
+                          {skill.classification ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
                               {skill.classification}
                             </span>
                           ) : (
@@ -684,23 +834,9 @@ function AdminSkillsContent() {
         isOpen={isCreatingGroup}
         onClose={() => setIsCreatingGroup(false)}
         title="Add Skill Group"
-        subtitle="Create a top-level taxonomy domain (e.g., Python Ecosystem, SQL Database)."
+        subtitle="Create a top-level skill group (e.g., Python Ecosystem, SQL Database)."
       >
         <form onSubmit={handleCreateGroup} className="space-y-4 pt-2">
-          <div>
-            <label className="text-xs font-semibold text-slate-700 mb-1 block">
-              Group Code *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. PYTHON, DATABASE, AI_ML"
-              value={newGroupCode}
-              onChange={(e) => setNewGroupCode(e.target.value)}
-              className={ADMIN_INPUT}
-            />
-          </div>
-
           <div>
             <label className="text-xs font-semibold text-slate-700 mb-1 block">
               Group Name *
@@ -755,7 +891,7 @@ function AdminSkillsContent() {
         isOpen={!!editingGroup}
         onClose={() => setEditingGroup(null)}
         title="Edit Skill Group"
-        subtitle={editingGroup ? `Updating group: ${editingGroup.code}` : ""}
+        subtitle={editingGroup ? `Updating group: ${editingGroup.name}` : ""}
       >
         <form onSubmit={handleUpdateGroup} className="space-y-4 pt-2">
           <div>
@@ -804,17 +940,30 @@ function AdminSkillsContent() {
       </Modal>
 
       {/* =========================================================================
-          MODALS: CREATE SUB-SKILL
+          MODALS: CREATE SUB-SKILL (2-STEP WIZARD: DETAILS -> RUBRIC DRAFT & APPROVAL)
           ========================================================================= */}
       <Modal
         isOpen={isCreatingSkill}
-        onClose={() => setIsCreatingSkill(false)}
-        title="Add Sub-Skill"
-        subtitle={selectedGroup ? `Adding to domain: ${selectedGroup.name}` : ""}
-        widthClass="max-w-lg"
+        onClose={() => {
+          setIsCreatingSkill(false);
+          setSkillCreateStep(1);
+        }}
+        title={
+          skillCreateStep === 1
+            ? "Add Sub-Skill (Step 1/2: Information)"
+            : "Review & Approve Rubrics (Step 2/2)"
+        }
+        subtitle={
+          skillCreateStep === 1
+            ? selectedGroup
+              ? `Skill Group: ${selectedGroup.name}`
+              : "Enter competency details and proceed to rubric draft generation."
+            : `Skill: ${newSkillName} • Review and customize the draft criteria before saving.`
+        }
+        widthClass={skillCreateStep === 1 ? "max-w-2xl" : "max-w-4xl"}
       >
-        <form onSubmit={handleCreateSkill} className="space-y-3.5 pt-2 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+        {skillCreateStep === 1 ? (
+          <form onSubmit={handleProceedToRubrics} className="space-y-4 pt-2 text-xs">
             <div>
               <label className="font-semibold text-slate-700 mb-1 block">
                 Skill Name *
@@ -831,36 +980,7 @@ function AdminSkillsContent() {
 
             <div>
               <label className="font-semibold text-slate-700 mb-1 block">
-                Unique Skill Code *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. OOP_JAVA, PY_PANDAS"
-                value={newSkillCode}
-                onChange={(e) => setNewSkillCode(e.target.value)}
-                className={ADMIN_INPUT}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-slate-700 mb-1 block">
-                Display ID (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="Leave blank to auto-generate (e.g. 1, 2, ...)"
-                value={newSkillDisplayId}
-                onChange={(e) => setNewSkillDisplayId(e.target.value)}
-                className={ADMIN_INPUT}
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-slate-700 mb-1 block">
-                Classification
+                Skill Classification
               </label>
               <select
                 value={newSkillClassification}
@@ -874,15 +994,14 @@ function AdminSkillsContent() {
                 <option value="Soft Skill">Soft Skill</option>
               </select>
             </div>
-          </div>
 
-          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="font-semibold text-slate-700 mb-1 block">
                 Domain
               </label>
               <input
                 type="text"
+                placeholder="e.g. Computer Science"
                 value={newSkillDomain}
                 onChange={(e) => setNewSkillDomain(e.target.value)}
                 className={ADMIN_INPUT}
@@ -895,6 +1014,7 @@ function AdminSkillsContent() {
               </label>
               <input
                 type="text"
+                placeholder="e.g. Software Development"
                 value={newSkillSubDomain}
                 onChange={(e) => setNewSkillSubDomain(e.target.value)}
                 className={ADMIN_INPUT}
@@ -907,44 +1027,144 @@ function AdminSkillsContent() {
               </label>
               <input
                 type="text"
+                placeholder="e.g. Programming"
                 value={newSkillFamily}
                 onChange={(e) => setNewSkillFamily(e.target.value)}
                 className={ADMIN_INPUT}
               />
             </div>
-          </div>
 
-          <div>
-            <label className="font-semibold text-slate-700 mb-1 block">
-              Skill Description
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Detailed description of what this competency involves..."
-              value={newSkillDesc}
-              onChange={(e) => setNewSkillDesc(e.target.value)}
-              className={ADMIN_INPUT}
-            />
-          </div>
+            <div>
+              <label className="font-semibold text-slate-700 mb-1 block">
+                Skill Description
+              </label>
+              <textarea
+                rows={4}
+                placeholder="Detailed description of what this competency involves..."
+                value={newSkillDesc}
+                onChange={(e) => setNewSkillDesc(e.target.value)}
+                className={ADMIN_INPUT}
+              />
+            </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsCreatingSkill(false)}
-              className={ADMIN_BTN_SECONDARY}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingSkill}
-              className={ADMIN_BTN_PRIMARY}
-            >
-              {savingSkill && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Save Skill
-            </button>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCreatingSkill(false);
+                  setSkillCreateStep(1);
+                }}
+                className={ADMIN_BTN_SECONDARY}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={generatingRubrics}
+                className={ADMIN_BTN_PRIMARY + " flex items-center gap-1.5"}
+              >
+                {generatingRubrics ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Generating Rubrics...
+                  </>
+                ) : (
+                  <>
+                    <span>Generate &amp; Review Rubrics</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-4 pt-1 text-xs">
+            {/* 5-Level Rubrics Form */}
+            <div className="space-y-3 max-h-[62vh] overflow-y-auto pr-1">
+              {draftRubrics.map((rubric) => {
+                const info = RUBRIC_LEVEL_INFO[rubric.level] || {
+                  number: 0,
+                  label: rubric.level,
+                  defaultThreshold: 70,
+                };
+                return (
+                  <div
+                    key={rubric.level}
+                    className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs hover:border-slate-300 transition-colors"
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center border border-blue-200">
+                          {info.number}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">
+                          {info.label}
+                        </span>
+                        {rubric.level === "NO_EXPERIENCE" && (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                            Fixed Standard
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <AutoResizeTextarea
+                      value={rubric.description}
+                      onChange={(e) =>
+                        handleDraftRubricChange(rubric.level, e.target.value)
+                      }
+                      placeholder={`Define evaluation criteria for ${info.label}...`}
+                      className="w-full text-xs p-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50/50 leading-relaxed text-slate-800 focus:bg-white transition-colors"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSkillCreateStep(1)}
+                className={ADMIN_BTN_SECONDARY + " flex items-center gap-1.5"}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Back to Skill Info</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingSkill(false);
+                    setSkillCreateStep(1);
+                  }}
+                  className={ADMIN_BTN_SECONDARY}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingSkill}
+                  onClick={handleApproveAndSaveSkill}
+                  className={ADMIN_BTN_PRIMARY + " flex items-center gap-1.5"}
+                >
+                  {savingSkill ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Saving to System...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve &amp; Save Skill</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
-        </form>
+        )}
       </Modal>
 
       {/* =========================================================================
@@ -955,7 +1175,7 @@ function AdminSkillsContent() {
         title="Delete Skill Group"
         description={
           groupToDelete
-            ? `Are you sure you want to delete "${groupToDelete.name}" (${groupToDelete.code})? All sub-skills inside this group will also be permanently deleted.`
+            ? `Are you sure you want to delete "${groupToDelete.name}"? All sub-skills inside this group will also be permanently deleted.`
             : ""
         }
         confirmLabel="Delete Group"
@@ -969,7 +1189,7 @@ function AdminSkillsContent() {
         title="Delete Skill"
         description={
           skillToDelete
-            ? `Are you sure you want to delete "${skillToDelete.name}" (${skillToDelete.code})? This will remove its evaluation rubrics and class associations.`
+            ? `Are you sure you want to delete "${skillToDelete.name}"? This will remove its evaluation rubrics and class associations.`
             : ""
         }
         confirmLabel="Delete Skill"

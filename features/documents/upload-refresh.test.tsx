@@ -204,6 +204,43 @@ describe("upload refresh behaviour", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["materials", "unit"])("opens the returned duplicate in a mixed %s upload", async (surface) => {
+    const existing = documentRow({ id: "outside-page", file_name: "Existing.md", version: 7 });
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") return response({ uploaded: [
+        { file_name: "new.md", duplicate: false, document: documentRow({ file_name: "new.md" }), error: null },
+        { file_name: "EXISTING.md", duplicate: true, document: existing, error: null },
+        { file_name: "bad.md", duplicate: false, document: null, error: "Invalid content" },
+      ] });
+      if (url.includes("/syllabus-units")) return response(syllabus());
+      return response({ items: [], total: 0, page: 1, page_size: 10 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const general = surface === "materials";
+    await actAndSettle(() => {
+      root!.render(general ? <ClassMaterials classId="class-1" /> : <SyllabusUnitMaterials classId="class-1" />);
+    });
+    if (general) await actAndSettle(() => findButton(container, "Import materials")!.click());
+    else await actAndSettle(() => container.querySelector<HTMLButtonElement>('button[aria-controls="syllabus-unit-panel-1"]')!.click());
+    const input = general ? uploadInput(container) : unitUploadInput(container);
+    Object.defineProperty(input, "files", {
+      value: ["new.md", "EXISTING.md", "bad.md"].map(name => new File(["notes"], name)),
+      configurable: true,
+    });
+    await actAndSettle(() => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    if (general) await actAndSettle(() => findButton(container, "Upload for approval")!.click());
+    expect(container.textContent).toContain("bad.md: Invalid content");
+    expect(container.textContent).toContain("EXISTING.md already exists");
+    expect(container.textContent).toContain(general ? "1 file added" : "Added 1 material");
+    await actAndSettle(() => findButton(container, "Open existing")!.click());
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Existing.md");
+    expect(dialog.textContent).toContain("Version 7");
+    await actAndSettle(() => findButton(dialog, "Download")!.click());
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/outside-page/download"))).toBe(true);
+  });
+
   it("keeps the unit spinner from blocking on a slow syllabus refresh", async () => {
     const refreshed = deferred<Response>();
     let syllabusCalls = 0;

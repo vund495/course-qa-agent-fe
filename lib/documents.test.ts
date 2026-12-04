@@ -325,6 +325,23 @@ describe("fetchTeacherSyllabus (AI-166)", () => {
 });
 
 describe("uploadDocuments (AI-166)", () => {
+  it("passes explicit replacement independently of force", async () => {
+    const originalFetch = globalThis.fetch;
+    const urls: URL[] = [];
+    globalThis.fetch = async (url) => {
+      urls.push(new URL(String(url)));
+      return new Response(JSON.stringify({ uploaded: [] }));
+    };
+    try {
+      for (const options of [{}, { replace: true }, { force: true }, { replace: true, force: true }]) {
+        await uploadDocuments({ token: "t" }, "class-1", [], options);
+      }
+      expect(urls.map(url => [url.searchParams.get("replace"), url.searchParams.get("force")]))
+        .toEqual([[null, null], ["true", null], [null, "true"], ["true", "true"]]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
   it("sends syllabus_document_id and unit_number with the files", async () => {
     let body: FormData | null = null;
     const originalFetch = globalThis.fetch;

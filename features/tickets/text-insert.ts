@@ -52,3 +52,27 @@ export function insertTextIntoTextarea(
   textarea.setSelectionRange(caret, caret);
   return true;
 }
+
+/**
+ * Replaces the whole textarea content and restores a range, used by the
+ * formatting toolbar where toggling a mark rewrites markers on both sides of
+ * the selection.
+ */
+export function applyTextareaEdit(
+  textarea: HTMLTextAreaElement | null,
+  next: { value: string; start: number; end: number },
+): boolean {
+  if (!textarea || textarea.disabled || textarea.readOnly) return false;
+
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set;
+  if (!setter) return false;
+
+  setter.call(textarea, next.value);
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(next.start, next.end);
+  return true;
+}

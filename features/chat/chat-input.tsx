@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import type { ChatQuota } from './api';
+import { checkWordCount, DEFAULT_MAX_WORDS, DEFAULT_MIN_WORDS, wordHint } from './word-limit';
 
 interface ChatInputProps {
   onSend: (message: string) => void;
@@ -78,6 +79,16 @@ export function ChatInput({ onSend, disabled, chatLayout = false, quota }: ChatI
   const exhausted = limit !== null && (remaining ?? 0) <= 0;
   const blocked = Boolean(disabled) || exhausted;
 
+  // AI-141: the bounds come from the backend so the hint and the 422 agree.
+  const wordLimits = {
+    min: quota?.min_words ?? DEFAULT_MIN_WORDS,
+    max: quota?.max_words ?? DEFAULT_MAX_WORDS,
+  };
+  const wordState = checkWordCount(content, wordLimits);
+  const hint = wordHint(content, wordLimits);
+  const tooLong = wordState.state === 'too-many';
+  const sendDisabled = blocked || wordState.state !== 'ok';
+
   const resize = React.useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
@@ -112,7 +123,9 @@ export function ChatInput({ onSend, disabled, chatLayout = false, quota }: ChatI
 
   const handleSend = () => {
     const trimmed = content.trim();
-    if (!trimmed || blocked) return;
+    // Enter also lands here, so the word bound is enforced on the keyboard path
+    // too, not only on the disabled button.
+    if (!trimmed || blocked || checkWordCount(trimmed, wordLimits).state !== 'ok') return;
 
     recognitionRef.current?.stop();
     onSend(trimmed);
@@ -244,6 +257,8 @@ export function ChatInput({ onSend, disabled, chatLayout = false, quota }: ChatI
           onChange={handleInput}
           onKeyDown={handleKeyDown}
           aria-disabled={blocked}
+          aria-invalid={tooLong}
+          aria-describedby={hint ? 'chat-input-word-hint' : undefined}
           placeholder="Ask about this course... (Shift + Enter for a new line)"
           className="flex-1 max-h-[200px] min-h-[44px] w-full resize-none bg-transparent px-3 py-3 text-[11.5px] text-[#111111] focus:outline-none placeholder:text-[#6F6F6F] disabled:cursor-not-allowed"
           rows={1}
@@ -267,7 +282,7 @@ export function ChatInput({ onSend, disabled, chatLayout = false, quota }: ChatI
         )}
         <Button
           onClick={handleSend}
-          disabled={blocked || !content.trim()}
+          disabled={sendDisabled}
           size="icon"
           className="h-10 w-10 shrink-0 rounded-full border border-[#CFCFCF] bg-white text-[#111111] hover:bg-[#F7F7F7] shadow-xs"
         >
@@ -275,6 +290,18 @@ export function ChatInput({ onSend, disabled, chatLayout = false, quota }: ChatI
           <span className="sr-only">Send</span>
         </Button>
       </div>
+      {hint && (
+        <p
+          id="chat-input-word-hint"
+          role={tooLong ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`mt-1 text-[11px] ${tooLong ? 'text-[#9D3F35]' : 'text-[#6F6F6F]'} ${
+            chatLayout ? 'mx-auto w-full max-w-2xl' : 'max-w-4xl mx-auto'
+          }`}
+        >
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

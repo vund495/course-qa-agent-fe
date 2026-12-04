@@ -12,7 +12,11 @@ import {
   PencilLine,
 } from "lucide-react";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
-import { applyMarkdownFormat, type MarkdownFormat } from "@/lib/markdown-edit";
+import {
+  applyMarkdownFormat,
+  detectMarkdownFormats,
+  type MarkdownFormat,
+} from "@/lib/markdown-edit";
 import { cn } from "@/lib/utils";
 
 const TOOLS: { format: MarkdownFormat; label: string; icon: React.ReactNode }[] = [
@@ -23,6 +27,15 @@ const TOOLS: { format: MarkdownFormat; label: string; icon: React.ReactNode }[] 
   { format: "ordered", label: "Numbered list", icon: <ListOrdered className="h-3.5 w-3.5" /> },
   { format: "link", label: "Link", icon: <Link2 className="h-3.5 w-3.5" /> },
 ];
+
+/** Formats that toggle, so the toolbar can report whether they are on. */
+const TOGGLE_FORMATS = new Set<MarkdownFormat>([
+  "heading",
+  "bold",
+  "italic",
+  "bullet",
+  "ordered",
+]);
 
 type EditorSnapshot = {
   value: string;
@@ -47,10 +60,23 @@ export function MarkdownEditor({
 }) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = React.useState(false);
+  const [activeFormats, setActiveFormats] = React.useState<MarkdownFormat[]>([]);
   const historyRef = React.useRef<EditorSnapshot[]>([]);
   const futureRef = React.useRef<EditorSnapshot[]>([]);
   const lastInternalValue = React.useRef(value);
   const typingGroup = React.useRef<{ at: number } | null>(null);
+
+  const syncFormats = React.useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    setActiveFormats(
+      detectMarkdownFormats({
+        value: el.value,
+        start: el.selectionStart ?? 0,
+        end: el.selectionEnd ?? 0,
+      }),
+    );
+  }, []);
 
   React.useEffect(() => {
     const el = textareaRef.current;
@@ -116,6 +142,7 @@ export function MarkdownEditor({
     lastInternalValue.current = next;
     onChange(next);
     if (kind === "command") {
+      setActiveFormats(detectMarkdownFormats({ value: next, start, end }));
       restoreSelection({ value: next, start, end });
     }
   };
@@ -133,6 +160,7 @@ export function MarkdownEditor({
     lastInternalValue.current = previous.value;
     typingGroup.current = null;
     onChange(previous.value);
+    setActiveFormats(detectMarkdownFormats(previous));
     restoreSelection(previous);
   };
 
@@ -150,6 +178,7 @@ export function MarkdownEditor({
     lastInternalValue.current = next.value;
     typingGroup.current = null;
     onChange(next.value);
+    setActiveFormats(detectMarkdownFormats(next));
     restoreSelection(next);
   };
 
@@ -167,27 +196,33 @@ export function MarkdownEditor({
     <div className="overflow-hidden rounded-lg border border-[#DADADA] bg-white focus-within:border-[#111111]">
       <div className="flex flex-wrap items-center gap-0.5 border-b border-[#E5E5E5] bg-[#FAFAFA] px-1.5 py-1.5">
         <div role="toolbar" aria-label="Markdown formatting" className="flex flex-wrap items-center gap-0.5">
-          {TOOLS.map((tool, index) => (
-            <React.Fragment key={tool.format}>
-              {index === 1 || index === 3 ? (
-                <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[#DADADA]" />
-              ) : null}
-              <button
-                type="button"
-                title={tool.label}
-                aria-label={tool.label}
-                disabled={preview}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => formatSelection(tool.format, event.timeStamp)}
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded text-[#5A5A5A] transition-colors hover:bg-white hover:text-[#111111]",
-                  preview && "cursor-not-allowed opacity-40",
-                )}
-              >
-                {tool.icon}
-              </button>
-            </React.Fragment>
-          ))}
+          {TOOLS.map((tool, index) => {
+            const active = activeFormats.includes(tool.format);
+            const tracked = TOGGLE_FORMATS.has(tool.format);
+            return (
+              <React.Fragment key={tool.format}>
+                {index === 1 || index === 3 ? (
+                  <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[#DADADA]" />
+                ) : null}
+                <button
+                  type="button"
+                  title={tool.label}
+                  aria-label={tool.label}
+                  aria-pressed={tracked ? active : undefined}
+                  disabled={preview}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => formatSelection(tool.format, event.timeStamp)}
+                  className={cn(
+                    "flex h-7 w-7 items-center justify-center rounded text-[#5A5A5A] transition-colors hover:bg-white hover:text-[#111111]",
+                    preview && "cursor-not-allowed opacity-40",
+                    !preview && active && "bg-[#E4E4E4] text-[#111111]",
+                  )}
+                >
+                  {tool.icon}
+                </button>
+              </React.Fragment>
+            );
+          })}
         </div>
         <button
           type="button"
@@ -237,7 +272,12 @@ export function MarkdownEditor({
               "typing",
               event.timeStamp,
             );
+            syncFormats();
           }}
+          onSelect={syncFormats}
+          onKeyUp={syncFormats}
+          onClick={syncFormats}
+          onFocus={syncFormats}
           onKeyDown={(event) => {
             const modifier = event.ctrlKey || event.metaKey;
             if (!modifier) return;

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 const FOCUSABLE =
@@ -73,45 +74,58 @@ export function Modal({ isOpen, onClose, title, subtitle, children, widthClass =
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div 
-        className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[2px]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={cn(
-          "relative w-full bg-white rounded-2xl border border-[#DADADA] shadow-lg overflow-hidden flex flex-col focus:outline-none",
-          widthClass
-        )}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F0F0F0]">
-          <div>
-            <h2 id={titleId} className="text-[17px] font-semibold text-[#111111]">{title}</h2>
-            {subtitle && <p className="text-[13px] text-[#5A5A5A] mt-0.5">{subtitle}</p>}
-          </div>
-          <button
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+        >
+          <div
+            className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[2px]"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="p-1.5 text-[#6F6F6F] hover:text-[#111111] hover:bg-[#F7F7F7] rounded-lg transition-colors"
+            aria-hidden="true"
+          />
+
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.97, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 4 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className={cn(
+              "relative w-full bg-white rounded-2xl border border-[#DADADA] shadow-lg overflow-hidden flex flex-col focus:outline-none",
+              widthClass
+            )}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        
-        <div className="p-6 overflow-y-auto max-h-[calc(100vh-150px)]">
-          {children}
-        </div>
-      </div>
-    </div>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#F0F0F0]">
+              <div>
+                <h2 id={titleId} className="text-[17px] font-semibold text-[#111111]">{title}</h2>
+                {subtitle && <p className="text-[13px] text-[#5A5A5A] mt-0.5">{subtitle}</p>}
+              </div>
+              <button
+                onClick={onClose}
+                aria-label="Close dialog"
+                className="p-1.5 text-[#6F6F6F] hover:text-[#111111] hover:bg-[#F7F7F7] rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto max-h-[calc(100vh-150px)]">
+              {children}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

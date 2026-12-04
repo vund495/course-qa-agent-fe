@@ -7,6 +7,7 @@ import { studentApi, type ClassSyllabusRoadmap } from "@/lib/student-api";
 import { ClassPageHeader } from "@/components/shared/ClassPageHeader";
 import { FileTypeIcon, fileTypeTone } from "@/components/shared/FileTypeIcon";
 import { Reveal, SkeletonLine } from "@/components/shared/page-skeleton";
+import { FacetedStarIcon } from "@/components/skills/FacetedStarIcon";
 
 interface SyllabusTableProps {
   toolbar: React.ReactNode;
@@ -137,7 +138,8 @@ export function SyllabusRoadmap({
         (u) =>
           u.unit_title.toLowerCase().includes(q) ||
           (u.description ?? "").toLowerCase().includes(q) ||
-          u.content.toLowerCase().includes(q),
+          u.content.toLowerCase().includes(q) ||
+          (u.skills ?? []).some((s) => s.skill_name.toLowerCase().includes(q)),
       )
     : units;
 
@@ -277,6 +279,24 @@ export function SyllabusRoadmap({
                         <span className="mt-0.5 block text-[12px] text-[#5A5A5A]">
                           {unit.description}
                         </span>
+                      )}
+                      {unit.skills && unit.skills.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11.5px] font-semibold text-[#6F6F6F] mr-0.5">Skills:</span>
+                          {unit.skills.map((sk) => (
+                            <span
+                              key={sk.skill_id}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11.5px] font-medium bg-slate-100 text-slate-800 border border-slate-200"
+                            >
+                              {sk.is_starred && (
+                                <FacetedStarIcon active size={12} interactive={false} />
+                              )}
+                              <span>{sk.skill_name}</span>
+                              <span className="text-slate-400 font-semibold">-</span>
+                              <span className="font-semibold text-blue-700">{sk.level}</span>
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>

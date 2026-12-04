@@ -8,7 +8,7 @@ import { ActionMenu } from "@/components/shared/ActionMenu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
 import { AdminPageShell, ADMIN_CARD, AdminTableSkeleton } from "@/components/shared/AdminPageShell";
-import { paginate } from "@/lib/pagination";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
 import { Pagination } from "@/components/ui/pagination";
 import { PrerequisiteHint } from "@/components/shared/PrerequisiteHint";
 import { AppSelect, type AppSelectOption } from "@/components/ui/app-select";
@@ -415,7 +415,7 @@ export default function AdminClassesPage() {
       </div>
 
       {loading ? (
-        <AdminTableSkeleton rows={8} columns={7} />
+        <AdminTableSkeleton rows={PAGE_SIZE} columns={7} />
       ) : (
         <div className={ADMIN_CARD}>
           <table className="w-full text-left border-collapse">

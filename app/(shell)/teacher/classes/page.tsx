@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { studentApi, accentFor, termFor, type StudentClass } from "@/lib/student-api";
 import { PageContainer } from "@/components/shared/PageShell";
 import { WorkspacePageHeader } from "@/components/shared/WorkspacePageHeader";
+import { SkeletonCard, SkeletonLine } from "@/components/shared/page-skeleton";
 
 export default function TeacherClassesPage() {
   const router = useRouter();
@@ -97,8 +98,15 @@ export default function TeacherClassesPage() {
       </div>
 
       {loading ? (
-        <div className="bg-white border border-[#DADADA] rounded-xl p-8 text-center text-[#5A5A5A] text-[13px]">
-          Loading your classes…
+        <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#DCE6F1] bg-[#F4F8FC] p-5 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <SkeletonCard key={i} className="space-y-3">
+              <SkeletonLine className="h-4 w-1/4" />
+              <SkeletonLine className="h-5 w-3/4" />
+              <SkeletonLine className="h-3.5 w-1/2" />
+              <SkeletonLine className="h-3.5 w-2/3" />
+            </SkeletonCard>
+          ))}
         </div>
       ) : error ? (
         <div className="bg-white border border-[#CFCFCF] rounded-xl p-6 text-center text-[13px]">

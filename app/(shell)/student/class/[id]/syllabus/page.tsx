@@ -6,6 +6,8 @@ import { Search, BotMessageSquare } from "lucide-react";
 import { useParams } from "next/navigation";
 import { FileTypeIcon, fileTypeTone } from "@/components/shared/FileTypeIcon";
 import { SyllabusRoadmap } from "@/components/shared/SyllabusTable";
+import { SkeletonRows } from "@/components/shared/page-skeleton";
+import { SkillsYouWillGain } from "@/components/skills/skills-you-will-gain";
 import { studentApi, type ClassDocument } from "@/lib/student-api";
 
 function formatSize(bytes: number): string {
@@ -82,8 +84,8 @@ export default function StudentClassSyllabusPage() {
         </div>
 
         {loading ? (
-          <div className="bg-white border border-[#DADADA] rounded-lg p-8 text-center text-[#5A5A5A] text-[13px]">
-            Loading materials…
+          <div className="bg-white border border-[#DADADA] rounded-lg overflow-hidden">
+            <SkeletonRows rows={6} columns={5} />
           </div>
         ) : error ? (
           <div className="bg-[#F7F7F7] border border-[#DFB2A6] rounded-lg p-6 text-center text-[13px]">
@@ -143,6 +145,8 @@ export default function StudentClassSyllabusPage() {
           </div>
         )}
       </section>
+
+      <SkillsYouWillGain classId={id} />
     </div>
   );
 }

@@ -54,7 +54,7 @@ export function TrainerDayStatusView({
 
   return (
     <section
-      className="rounded-xl border border-[#DADADA] bg-white p-4 shadow-xs"
+      className="min-h-[161px] rounded-xl border border-[#DADADA] bg-white p-4 shadow-xs"
       data-testid="trainer-day-status"
       aria-label="My availability today"
     >

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { DuplicateUploads } from "./duplicate-uploads";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, Upload, X } from "lucide-react";
 import { AppSelect } from "@/components/ui/app-select";
@@ -37,6 +38,7 @@ import {
   validationError,
   type DocumentFilters,
   type DocumentItem,
+  type UploadOutcome,
 } from "@/lib/documents";
 
 const PAGE_SIZE = 20;
@@ -106,7 +108,7 @@ function fileMatchesActiveFilters(
 
 function fileTypeOf(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
-  return dot === -1 ? "" : fileName.slice(dot).toLowerCase();
+  return dot === -1 ? "" : fileName.slice(dot).trimEnd().toLowerCase();
 }
 
 type PendingUpload = {
@@ -138,6 +140,7 @@ export function ClassMaterials({
   onDataChanged?: (source: string) => void;
 }) {
   const router = useRouter();
+  const [duplicates, setDuplicates] = React.useState<UploadOutcome[]>([]);
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [documents, setDocuments] = React.useState<DocumentItem[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -375,6 +378,7 @@ export function ClassMaterials({
       chosen.map(validationError).filter((e): e is string => e !== null),
     );
     setFiles(chosen);
+    setDuplicates([]);
     setUploadState({ status: "idle" });
   }
 
@@ -387,32 +391,28 @@ export function ClassMaterials({
     if (files.length === 0) return;
     setUploadState({ status: "uploading" });
     setPendingUploads(pendingRowsFor(files));
+    setDuplicates([]);
     try {
       const outcomes = await uploadDocuments({ token }, classId, files);
       setPendingUploads([]);
+      setDuplicates(outcomes.filter((outcome) => outcome.duplicate));
       const failed = outcomes.filter((outcome) => outcome.error !== null);
       const added = outcomes
-        .filter((outcome) => outcome.error === null && outcome.item)
+        .filter((outcome) => !outcome.duplicate && outcome.error === null && outcome.item)
         .map((outcome) => outcome.item as DocumentItem);
 
       if (added.length > 0) {
         mergeUploadedDocuments(added);
-        const addedNames = new Set(added.map((item) => item.fileName));
-        setFiles((prev) => prev.filter((f) => !addedNames.has(f.name)));
-        if (inputRef.current) inputRef.current.value = "";
         setPage(1);
       }
 
-      if (failed.length > 0) {
-        setFileErrors(failed.map((f) => `${f.fileName}: ${f.error ?? "rejected"}`));
-        setUploadState({ status: "error", message: "Some files were rejected." });
-      } else {
-        setFileErrors([]);
-        setUploadState({
-          status: "done",
-          message: "Upload successful. Files are pending approval.",
-        });
-      }
+      const completed = new Set(files.filter((_, index) => outcomes[index]?.item));
+      setFiles((current) => current.filter((file) => !completed.has(file)));
+      if (inputRef.current) inputRef.current.value = "";
+      const addedMessage = added.length ? `${added.length} file${added.length === 1 ? "" : "s"} added for approval.` : "";
+
+      setFileErrors(failed.map((f) => `${f.fileName}: ${f.error}`));
+      setUploadState({ status: "done", message: addedMessage });
 
       // A rejection in the same batch must not hide files that were
       // accepted: refresh the list and the sibling units panel right away.
@@ -631,7 +631,7 @@ export function ClassMaterials({
     setReplacingId(current.id);
     setActionError(null);
     try {
-      const [outcome] = await uploadDocuments({ token }, current.classId, [file]);
+      const [outcome] = await uploadDocuments({ token }, current.classId, [file], { replace: true });
       if (!outcome || outcome.error || !outcome.item) {
         setActionError(outcome?.error ?? "Replace failed.");
       } else {
@@ -803,7 +803,7 @@ export function ClassMaterials({
             <ul className="mt-3 space-y-1.5">
               {files.map((f, i) => (
                 <li
-                  key={`${f.name}-${f.size}`}
+                  key={`${f.name}-${i}`}
                   className="flex items-center justify-between gap-2 rounded border border-[#DADADA] px-3 py-1.5"
                 >
                   <span className="flex min-w-0 items-center gap-2 truncate text-[12.5px] text-[#5A5A5A]">
@@ -829,6 +829,7 @@ export function ClassMaterials({
             </ul>
           )}
 
+          <DuplicateUploads outcomes={duplicates} />
           {fileErrors.length > 0 && (
             <ul className="mt-2 space-y-0.5">
               {fileErrors.map((e) => (
@@ -838,7 +839,7 @@ export function ClassMaterials({
               ))}
             </ul>
           )}
-          {uploadState.status === "done" && (
+          {uploadState.status === "done" && uploadState.message && (
             <p className="mt-2 text-[12.5px] text-[#3B7D5D]">{uploadState.message}</p>
           )}
           {uploadState.status === "error" && (

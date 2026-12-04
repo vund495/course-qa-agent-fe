@@ -8,8 +8,9 @@ import {
   type ImportBatch,
   type ImportBatchDetail,
 } from "@/lib/admin-api";
-import { paginate } from "@/lib/pagination";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
 import { AdminPageShell, ADMIN_CARD } from "@/components/shared/AdminPageShell";
+import { SkeletonRows } from "@/components/shared/page-skeleton";
 import { AppSelect } from "@/components/ui/app-select";
 import { Pagination } from "@/components/ui/pagination";
 
@@ -150,7 +151,7 @@ export default function AdminHistoryPage() {
               <p className="text-[12.5px] text-[#5A5A5A]">Every row is reported: imported, skipped (email exists), or failed (AC-10).</p>
             </div>
             {loading ? (
-              <p className="px-5 py-8 text-center text-[#5A5A5A] text-[13px]">Loading history...</p>
+              <SkeletonRows rows={PAGE_SIZE} columns={6} />
             ) : batches.length === 0 ? (
               <p className="px-5 py-8 text-center text-[#5A5A5A] text-[13px]">No imports yet.</p>
             ) : (

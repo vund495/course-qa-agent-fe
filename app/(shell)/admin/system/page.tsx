@@ -4,6 +4,7 @@ import * as React from "react";
 import { Activity, Database, RefreshCw, Server, Sparkles } from "lucide-react";
 import { adminApi, type HealthComponent, type SystemHealth } from "@/lib/admin-api";
 import { AdminPageShell, ADMIN_CARD } from "@/components/shared/AdminPageShell";
+import { SkeletonCard, SkeletonLine } from "@/components/shared/page-skeleton";
 
 const COMPONENT_META: Record<string, { label: string; blurb: string; icon: React.ReactNode }> = {
   db: {
@@ -151,8 +152,16 @@ export default function AdminSystemPage() {
 
       {/* Per-component cards */}
       {loading && !health ? (
-        <div className={`${ADMIN_CARD} p-8 text-center text-[#5A5A5A] text-[13px]`}>
-          Loading system health…
+        <div className="grid gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <SkeletonCard key={i} className="flex items-center gap-3 p-5">
+              <SkeletonLine className="h-9 w-9 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <SkeletonLine className="h-3.5 w-1/4" />
+                <SkeletonLine className="h-3 w-1/2" />
+              </div>
+            </SkeletonCard>
+          ))}
         </div>
       ) : (
         <div className="grid gap-3">

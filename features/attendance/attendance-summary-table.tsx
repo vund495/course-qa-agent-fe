@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Spinner } from "@/components/ui/spinner";
+import { SkeletonLine, SkeletonRows } from "@/components/shared/page-skeleton";
 import { cn } from "@/lib/utils";
 import type { AttendanceSummaryRow } from "@/lib/attendance-api";
 
@@ -232,16 +232,13 @@ export function AttendanceSummaryTable({
 
       {/* Summary Table */}
       {loading ? (
-        <div data-testid="attendance-summary-loading" className="space-y-3 p-6">
-          <div className="flex items-center justify-center p-4 text-[#5A5A5A] gap-2">
-            <Spinner className="size-4" />
-            <span className="text-xs font-medium">Loading attendance summary...</span>
+        <div data-testid="attendance-summary-loading" className="min-h-[523px] overflow-hidden rounded-md border border-[#E5E5E5]">
+          <div className="flex items-center gap-4 border-b border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2.5">
+            <SkeletonLine className="h-3 w-24" />
+            <SkeletonLine className="h-3 flex-1" />
+            <SkeletonLine className="h-3 w-16" />
           </div>
-          <div className="space-y-2">
-            <div className="h-8 bg-[#F0F0F0] rounded-sm animate-pulse" />
-            <div className="h-8 bg-[#F5F5F5] rounded-sm animate-pulse" />
-            <div className="h-8 bg-[#F5F5F5] rounded-sm animate-pulse" />
-          </div>
+          <SkeletonRows rows={6} columns={4} />
         </div>
       ) : error ? (
         <div

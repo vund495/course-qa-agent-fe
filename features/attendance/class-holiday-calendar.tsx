@@ -62,7 +62,7 @@ export function ClassHolidayCalendar({
   return (
     <section
       aria-label="Holiday calendar"
-      className="rounded-xl border border-[#DADADA] bg-white p-4 shadow-xs sm:p-5"
+      className="min-h-[174px] rounded-xl border border-[#DADADA] bg-white p-4 shadow-xs sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { ChevronRight, MessageSquare } from "lucide-react";
 import { TicketCitations } from './ticket-citations';
 import { TicketAgentAnswer } from './ticket-agent-answer';
 import { TicketsInboxLayout } from "@/components/shared/TicketsInboxLayout";
 import { AppSelect, type AppSelectOption } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { studentApi, type StudentClass } from "@/lib/student-api";
 import { cn } from "@/lib/utils";
 import {
@@ -15,6 +17,7 @@ import {
   markTicketSeen,
   reopenTicket,
   resolveTicket,
+  TICKET_LIST_PAGE_SIZE,
   type Ticket,
   type TicketList,
   type TicketInboxItem,
@@ -130,6 +133,44 @@ export function StudentTickets() {
     });
   }
 
+  React.useEffect(() => {
+    const handlePopState = () => {
+      const param = new URLSearchParams(window.location.search).get("ticket_id");
+      setSelectedId(param);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const openTicket = React.useCallback((ticketId: string) => {
+    setSelectedId(ticketId);
+    setResolvedBy(null);
+    setFollowUp("");
+    clearPendingAttachments();
+    setReplyError(null);
+    setActionError(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("ticket_id", ticketId);
+      window.history.pushState({}, "", url.toString());
+    }
+  }, []);
+
+  const backToList = React.useCallback(() => {
+    setSelectedId(null);
+    setLinkedTicket(null);
+    setResolvedBy(null);
+    setFollowUp("");
+    clearPendingAttachments();
+    setReplyError(null);
+    setActionError(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("ticket_id");
+      window.history.pushState({}, "", url.toString());
+    }
+  }, []);
+
   function startRequest({ soft = false }: { soft?: boolean } = {}) {
     // Keep the current rows on screen while a filter/class/page request is in
     // flight so the list does not flash a skeleton.
@@ -142,6 +183,11 @@ export function StudentTickets() {
     clearPendingAttachments();
     setReplyError(null);
     setActionError(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("ticket_id");
+      window.history.pushState({}, "", url.toString());
+    }
   }
 
   const query = search.trim().toLowerCase();
@@ -166,7 +212,7 @@ export function StudentTickets() {
   }, [selectedId, data, classes]);
   const selected = selectedId
     ? visible.find((ticket) => ticket.id === selectedId) ?? (linkedTicket?.id === selectedId ? linkedTicket : undefined)
-    : visible[0];
+    : undefined;
   const unreadReply = selected ? latestUnreadReply(selected) : undefined;
   React.useEffect(() => {
     if (!selected || !unreadReply || markedReply.current === unreadReply.id) return;
@@ -176,7 +222,17 @@ export function StudentTickets() {
       void notifications?.refresh();
     }).catch(() => { markedReply.current = null; });
   }, [selected, unreadReply, notifications]);
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.page_size ?? 20)));
+  const totalPages = Math.max(
+    1,
+    Math.ceil((data?.total ?? 0) / (data?.page_size ?? TICKET_LIST_PAGE_SIZE)),
+  );
+  // Same clamp as the trainer inbox: never leave the reader on a page the
+  // server no longer has.
+  React.useEffect(() => {
+    if (!data || page <= totalPages) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clamp once the server reports a smaller total
+    setPage(totalPages);
+  }, [data, page, totalPages]);
   const classSelectOptions: AppSelectOption[] = [
     { value: "", label: "All my classes" },
     ...classes
@@ -308,71 +364,70 @@ export function StudentTickets() {
             key={ticket.id}
             type="button"
             aria-pressed={selected?.id === ticket.id}
-            onClick={() => {
-              setSelectedId(ticket.id);
-              setResolvedBy(null);
-              setFollowUp("");
-              clearPendingAttachments();
-              setReplyError(null);
-              setActionError(null);
-            }}
-            className={cn(
-              "flex w-full flex-col gap-1 border-b border-l-[3px] border-b-[#F0F0F0] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]",
-              selected?.id === ticket.id
-                ? "border-l-[#111111] bg-[#FAFAFA]"
-                : "border-l-transparent hover:bg-[#FAFAFA]",
-            )}
+            onClick={() => openTicket(ticket.id)}
+            className="group flex w-full flex-col gap-2.5 border-b border-[#F0F0F0] px-5 py-4 text-left transition-colors hover:bg-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:flex-row sm:items-center sm:justify-between"
           >
-            <span className="flex items-center justify-between gap-2">
-              <TicketStatusBadge status={ticket.status} />
-              {hasUnreadReply(ticket) && <span aria-label="New teacher reply" className="h-2 w-2 rounded-full bg-[#B74B3A]" />}
-              <time dateTime={ticket.created_at} className="text-[11px] text-[#6F6F6F]">
-                {formatTicketDate(ticket.created_at)}
-              </time>
-            </span>
-            <span className="mt-1 line-clamp-2 break-words text-sm font-medium text-[#111111]">
-              {ticket.question}
-            </span>
-            <span className="mt-0.5 text-[11.5px] text-[#5A5A5A]">
-              {ticket.class_code}
-              {ticket.class_status === "ARCHIVED" ? " · Archived" : ""} ·{" "}
-              {ticket.replies.length} {ticket.replies.length === 1 ? "message" : "messages"}
-            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <TicketStatusBadge status={ticket.status} />
+                {hasUnreadReply(ticket) && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-600" />
+                    New reply
+                  </span>
+                )}
+                <span className="text-xs font-semibold text-[#444444]">
+                  {ticket.class_code}
+                </span>
+                {ticket.class_status === "ARCHIVED" ? (
+                  <ArchivedClassBadge />
+                ) : null}
+                <span className="text-xs text-[#8A8A8A]">·</span>
+                <time dateTime={ticket.created_at} className="text-xs text-[#8A8A8A]">
+                  {formatTicketDate(ticket.created_at)}
+                </time>
+              </div>
+
+              <div className="line-clamp-2 break-words text-[14.5px] font-medium text-[#111111] transition-colors group-hover:text-blue-600">
+                {ticket.question}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-3 pt-1 sm:justify-end sm:pt-0">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0F0F0] px-2.5 py-1 text-xs font-medium text-[#555555]">
+                <MessageSquare className="h-3.5 w-3.5 text-[#666666]" />
+                <span>
+                  {ticket.replies.length} {ticket.replies.length === 1 ? "message" : "messages"}
+                </span>
+              </span>
+              <span className="flex items-center gap-1 text-xs font-medium text-[#2563EB] opacity-80 transition-all group-hover:translate-x-0.5 group-hover:opacity-100">
+                <span>View conversation</span>
+                <ChevronRight className="h-4 w-4" />
+              </span>
+            </div>
           </button>
         ))
       )}
-      <nav
-        aria-label="Ticket pagination"
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F0F0] p-3"
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={loading || !!error || page <= 1}
-          onClick={() => {
-            startRequest({ soft: true });
-            setPage((value) => value - 1);
-          }}
-        >
-          Previous
-        </Button>
-        <span role="status" className="text-xs text-[#5A5A5A]">
-          Page {page} of {totalPages}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={loading || !!error || page >= totalPages}
-          onClick={() => {
-            startRequest({ soft: true });
-            setPage((value) => value + 1);
-          }}
-        >
-          Next
-        </Button>
-      </nav>
     </>
   );
+
+  // Only pin a pager when there is something to page through; a single page of
+  // tickets keeps the list full-height instead of reserving a dead footer.
+  const leftFooter =
+    !loading && !error && data && data.total > 0 && totalPages > 1 ? (
+      <Pagination
+        compact
+        page={page}
+        pageCount={totalPages}
+        total={data.total}
+        itemLabel={data.total === 1 ? "ticket" : "tickets"}
+        onChange={(next) => {
+          if (next === page) return;
+          startRequest({ soft: true });
+          setPage(next);
+        }}
+      />
+    ) : undefined;
 
   return (
     <TicketsInboxLayout
@@ -431,9 +486,18 @@ export function StudentTickets() {
         setFilter(value as Ticket["status"] | "all");
         setPage(1);
       }}
+      isDetailOpen={Boolean(selectedId)}
+      onBackToList={backToList}
+      backToListLabel="Back to tickets list"
       leftListContent={leftContent}
+      leftFooter={leftFooter}
       rightDetailContent={
-        selected ? (
+        loading && selectedId ? (
+          <div className="space-y-4 p-6">
+            <div className="h-8 w-1/3 animate-pulse rounded bg-[#F0F0F0]" />
+            <div className="h-32 w-full animate-pulse rounded bg-[#F0F0F0]" />
+          </div>
+        ) : selected ? (
           <article className="flex h-full min-h-0 flex-col">
             <header
               className={cn(
@@ -459,7 +523,7 @@ export function StudentTickets() {
               </div>
             </header>
 
-            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
               {selected.original_question && (
                 <section className="space-y-1.5">
                   <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#6F6F6F]">
@@ -548,8 +612,11 @@ export function StudentTickets() {
             </footer>
           </article>
         ) : (
-          <div className="p-6 text-sm text-[#6F6F6F]">
-            Select a ticket from the list to read the conversation.
+          <div className="space-y-3 p-8 text-center">
+            <p className="text-sm text-[#6F6F6F]">Ticket not found or no longer available.</p>
+            <Button variant="outline" size="sm" onClick={backToList}>
+              Back to ticket list
+            </Button>
           </div>
         )
       }

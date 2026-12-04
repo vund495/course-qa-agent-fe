@@ -10,6 +10,7 @@ import {
   markTicketSeen,
   reopenTicket,
   resolveTicket,
+  TICKET_LIST_PAGE_SIZE,
   uploadTicketAttachments,
 } from "./api";
 
@@ -181,7 +182,7 @@ describe("ticket API", () => {
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.pathname).toBe("/api/tickets");
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      class_id: "class-1", status: "ANSWERED", page: "2", page_size: "20",
+      class_id: "class-1", status: "ANSWERED", page: "2", page_size: "10",
     });
   });
 
@@ -205,6 +206,7 @@ describe("ticket API", () => {
     expect(url.searchParams.has("class_id")).toBe(false);
     expect(url.searchParams.has("status")).toBe(false);
     expect(url.searchParams.get("page")).toBe("1");
+    expect(url.searchParams.get("page_size")).toBe(String(TICKET_LIST_PAGE_SIZE));
   });
 
   it("surfaces authorization errors instead of substituting mock tickets", async () => {

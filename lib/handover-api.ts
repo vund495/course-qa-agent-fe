@@ -9,6 +9,7 @@
 
 import { AUTH_TOKEN_KEY } from "@/components/ui/nav-config";
 import type { TicketInboxItem } from "@/features/tickets/api";
+import { sessionExpiredError } from "@/lib/session-expired";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -102,6 +103,7 @@ function token(): string | null {
 }
 
 async function responseError(response: Response): Promise<Error & { detail?: unknown }> {
+  if (response.status === 401) return sessionExpiredError();
   const body = await response.json().catch(() => ({}));
   const detail = (body as { detail?: unknown }).detail;
   const message =
@@ -172,8 +174,13 @@ export const handoverApi = {
       body: JSON.stringify(body),
     }),
 
-  listAdminLeaves: (status?: LeaveStatus): Promise<LeaveRequest[]> =>
-    handoverFetch(`/api/admin/leaves${status ? `?status=${status}` : ""}`),
+  listAdminLeaves: (status?: LeaveStatus, year?: number): Promise<LeaveRequest[]> => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (year !== undefined) params.set("year", String(year));
+    const query = params.toString();
+    return handoverFetch(`/api/admin/leaves${query ? `?${query}` : ""}`);
+  },
 
   reviewLeave: (id: string, approve: boolean, rejectionReason?: string): Promise<LeaveRequest> =>
     handoverFetch(`/api/admin/leaves/${encodeURIComponent(id)}/review`, {
