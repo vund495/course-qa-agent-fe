@@ -83,7 +83,7 @@ export function PageSkeleton({
   columns?: number;
 }) {
   return (
-    <div className="w-full px-6 pt-8 pb-12 space-y-6">
+    <div role="status" aria-label="Loading" className="w-full px-6 pt-8 pb-12 space-y-6">
       <div className="space-y-2">
         <SkeletonLine className="h-6 w-48" />
         <SkeletonLine className="h-3.5 w-72" />

@@ -101,7 +101,7 @@ export function AttendancePageSkeleton() {
  */
 export function AttendanceContentSkeleton() {
   return (
-    <div aria-hidden className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+    <div aria-hidden data-testid="attendance-loading-skeleton" className="grid grid-cols-1 gap-6 lg:grid-cols-4">
       <div className="flex flex-col gap-2 lg:col-span-1">
         <SkeletonLine className="mb-1 h-3.5 w-24" />
         <div className="flex flex-col gap-1.5">

@@ -12,7 +12,10 @@ import {
   getMonday,
   getSunday,
 } from "@/features/attendance/attendance-week-picker";
-import { getMonthRange } from "@/features/attendance/student-attendance-history";
+import {
+  getCurrentMonth,
+  getMonthRange,
+} from "@/features/attendance/student-attendance-history";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "class-schedule-1" }),
@@ -144,7 +147,10 @@ describe("StudentSchedulePage", () => {
       root.render(<StudentSchedulePage />);
     });
 
-    const month = getMonday().slice(0, 7);
+    // The restored month view opens on the current calendar month, which is
+    // not always the month of the current week's Monday (e.g. a Monday on the
+    // 30th that belongs to the previous month).
+    const month = getCurrentMonth();
     const range = getMonthRange(month);
     expect(spy).toHaveBeenCalledWith("class-schedule-1", range.from, range.to);
     expect(host.querySelector('[data-testid="month-schedule"]')).not.toBeNull();

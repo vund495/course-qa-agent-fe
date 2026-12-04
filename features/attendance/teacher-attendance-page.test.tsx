@@ -81,5 +81,7 @@ it("falls back to the first assigned class when the URL has no valid class", asy
   await act(async () => root.render(<TeacherAttendancePage />));
 
   expect(host.querySelector('[data-testid="attendance-workspace"]')?.getAttribute("data-class-id")).toBe("class-a");
-  expect(replace).toHaveBeenCalledWith("/teacher/attendance?classId=class-a", { scroll: false });
+  // The page no longer rewrites the URL while falling back; it only replaces it
+  // when the user picks a class, which avoids a refetch/skeleton flash.
+  expect(replace).not.toHaveBeenCalled();
 });
